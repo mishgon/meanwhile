@@ -67,11 +67,14 @@ are separate, explicitly configured runs; deterministic CI must not require them
 
 Desired GitHub protection for `main`: require PRs and the `Checks / check` CI job,
 require compatibility with the latest base, and block force-pushes and deletion.
-Enable these settings after the first workflow run establishes the check name,
-subject to repository plan support. This file does not configure protection;
-actual settings have **not yet been verified or enabled by this change**. Do not
-require an independent GitHub approval until a separate reviewer identity exists.
-Report any unenforced rules as process requirements, not platform guarantees.
+On 2026-10-29, the authenticated GitHub API returned HTTP 403 for protection on
+this private repository: the current plan requires an upgrade to GitHub Pro or a
+public repository to enable the feature. Protection is unavailable on the current
+plan; billing and visibility have not been changed. The coordinator must therefore
+enforce the PR, check, and review requirements as process gates, not claim platform
+guarantees. If plan support changes, enable the desired settings after confirming
+the workflow check name. Do not require an independent GitHub approval until a
+separate reviewer identity exists.
 
 There is no deployment or publishing pipeline yet. Introduce releases only when a
 runnable artifact exists, from explicitly selected tags of checked commits; do not
