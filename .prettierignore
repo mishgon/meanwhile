@@ -1,0 +1,5 @@
+# Keep licensed upstream source files byte-for-byte identical.
+docs/vendor/google-eng-practices/README.md
+docs/vendor/google-eng-practices/review/
+docs/vendor/google-eng-practices/LICENSE
+package-lock.json
