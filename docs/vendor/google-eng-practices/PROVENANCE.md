@@ -3,8 +3,8 @@
 Документы в этой папке принадлежат Google и участникам проекта
 [google/eng-practices](https://github.com/google/eng-practices).
 Они распространяются по [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/);
-оригинальный [LICENSE](LICENSE) включен. Поддержка Collie со стороны Google
-не подразумевается.
+оригинальный [LICENSE](LICENSE) включен. Использование этих материалов не означает
+одобрения проекта со стороны Google.
 
 Зафиксированная версия:
 [`3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c`](https://github.com/google/eng-practices/tree/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c).
