@@ -14,8 +14,8 @@ npm link
 collie
 ```
 
-In Collie, use `/login` and select OpenAI Codex to sign in through your
-ChatGPT subscription. Collie defaults to `openai-codex/gpt-6.1-terra` with low
+In Collie, use `/login` and select OpenAI → Sign in with ChatGPT to use your
+ChatGPT subscription. Collie defaults to `openai/gpt-6.1-terra` with low
 reasoning. pi settings, credentials and conversations live in `~/.collie`
 (override with `PI_CODING_AGENT_DIR`). Codex keeps its own credentials.
 
