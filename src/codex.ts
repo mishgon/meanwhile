@@ -1,0 +1,92 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { Inbox } from "./inbox.js";
+import { Rpc, type ServerMessage } from "./rpc.js";
+
+export interface CodexEvent {
+  source: "codex";
+  session_id?: string;
+  type: string;
+  [key: string]: unknown;
+}
+
+export class Codex {
+  readonly inbox = new Inbox<CodexEvent>();
+  private sessions = new Map<string, string | null>();
+  private connection?: Promise<Rpc>;
+  private disconnected = false;
+
+  constructor(private cwd: string, private url?: string) {}
+
+  private connect(): Promise<Rpc> {
+    return this.connection ??= (async () => {
+      let url = this.url;
+      if (!url) {
+        const exec = promisify(execFile);
+        await exec("codex", ["app-server", "daemon", "start"], { timeout: 15_000 });
+        const { stdout } = await exec("codex", ["app-server", "daemon", "version"], { timeout: 15_000 });
+        const info = JSON.parse(stdout);
+        if (info.status !== "running" || typeof info.socketPath !== "string") {
+          throw new Error("Codex daemon is unavailable");
+        }
+        url = `ws+unix://${info.socketPath}:/`;
+      }
+      return Rpc.connect(url, (message) => this.receive(message), (error) => {
+        this.disconnected = true;
+        this.inbox.push({ source: "codex", type: "disconnected", message: error.message });
+      });
+    })();
+  }
+
+  async create(): Promise<string> {
+    const rpc = await this.connect();
+    const result = await rpc.request("thread/start", {
+      cwd: this.cwd, sandbox: "read-only", approvalPolicy: "on-request", approvalsReviewer: "user",
+    });
+    const id = result.thread.id;
+    this.sessions.set(id, null);
+    return id;
+  }
+
+  async send(sessionId: string, message: string): Promise<void> {
+    if (!this.sessions.has(sessionId)) throw new Error("Unknown session in this Collie process");
+    const rpc = await this.connect();
+    const active = this.sessions.get(sessionId);
+    const params = { threadId: sessionId, input: [{ type: "text", text: message, text_elements: [] }] };
+    if (active) {
+      await rpc.request("turn/steer", { ...params, expectedTurnId: active });
+    } else {
+      await rpc.request("turn/start", params);
+    }
+  }
+
+  async wait(signal?: AbortSignal): Promise<CodexEvent[]> {
+    if (this.disconnected) throw new Error("Codex disconnected. Restart Collie.");
+    if (!this.sessions.size) throw new Error("No Codex sessions created yet");
+    return this.inbox.wait(signal);
+  }
+
+  async close(): Promise<void> {
+    this.inbox.interrupt();
+    if (this.connection) (await this.connection.catch(() => undefined))?.close();
+  }
+
+  private receive({ method, params = {}, id }: ServerMessage): void {
+    const sessionId = params.threadId;
+    if (!this.sessions.has(sessionId)) return;
+    const base = { source: "codex" as const, session_id: sessionId };
+    if (id !== undefined) {
+      this.inbox.push({ ...base, type: "unsupported_request", method, request: params,
+        message: "Request rejected: this MVP cannot answer structured questions or grant permissions." });
+    } else if (method === "turn/started") {
+      this.sessions.set(sessionId, params.turn.id);
+    } else if (method === "turn/completed") {
+      if (this.sessions.get(sessionId) === params.turn.id) this.sessions.set(sessionId, null);
+      this.inbox.push({ ...base, type: "turn_completed", status: params.turn.status, error: params.turn.error });
+    } else if (method === "item/completed" && params.item.type === "agentMessage") {
+      this.inbox.push({ ...base, type: "message", text: params.item.text, phase: params.item.phase });
+    } else if (method === "error") {
+      this.inbox.push({ ...base, type: "error", error: params.error, will_retry: params.willRetry });
+    }
+  }
+}
