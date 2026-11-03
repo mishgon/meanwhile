@@ -73,7 +73,7 @@ export class Codex {
 
   private receive({ method, params = {}, id }: ServerMessage): void {
     const sessionId = params.threadId;
-    if (!this.sessions.has(sessionId)) return;
+    if (!this.sessions.has(sessionId) && !(id !== undefined && sessionId === undefined)) return;
     const base = { source: "codex" as const, session_id: sessionId };
     if (id !== undefined) {
       this.inbox.push({ ...base, type: "unsupported_request", method, request: params,

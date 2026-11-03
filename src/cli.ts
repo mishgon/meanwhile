@@ -5,10 +5,17 @@ import { collieExtension, systemPrompt } from "./extension.js";
 
 process.env.PI_CODING_AGENT_DIR ??= join(homedir(), ".collie");
 const { main } = await import("@earendil-works/pi-coding-agent");
-await main([
-  ...process.argv.slice(2),
+const args = process.argv.slice(2);
+const separator = args.indexOf("--");
+const defaults = [
   "--provider", "openai-codex", "--model", "gpt-6.1-terra", "--thinking", "low",
   "--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-context-files",
   "--tools", "create_codex_session,send_to_codex_session,wait",
   "--system-prompt", systemPrompt,
-], { extensionFactories: [{ name: "collie", factory: collieExtension(process.cwd()) }] });
+];
+// Keep enforced options before the user's end-of-options marker.
+const launchArgs = separator < 0 ? [...args, ...defaults]
+  : [...args.slice(0, separator), ...defaults, ...args.slice(separator)];
+await main(launchArgs, {
+  extensionFactories: [{ name: "collie", factory: collieExtension(process.cwd()) }],
+});

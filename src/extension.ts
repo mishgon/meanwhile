@@ -24,7 +24,7 @@ export function collieExtension(cwd: string): ExtensionFactory {
     let codex = new Codex(cwd);
     pi.on("before_agent_start", () => ({ systemPrompt }));
     pi.on("input", (event) => {
-      if (event.source !== "extension") {
+      if (event.source !== "extension" && event.streamingBehavior) {
         // Let pi enqueue the original input before the waiting tool completes.
         setImmediate(() => codex.inbox.interrupt());
       }
