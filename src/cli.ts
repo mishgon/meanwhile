@@ -8,7 +8,7 @@ const { main } = await import("@earendil-works/pi-coding-agent");
 const args = process.argv.slice(2);
 const separator = args.indexOf("--");
 const defaults = [
-  "--provider", "openai-codex", "--model", "gpt-6.1-terra", "--thinking", "low",
+  "--provider", "openai", "--model", "gpt-6.1-terra", "--thinking", "low",
   "--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-context-files",
   "--tools", "create_codex_session,send_to_codex_session,wait",
   "--system-prompt", systemPrompt,
