@@ -61,7 +61,7 @@ export class Codex {
   }
 
   async wait(signal?: AbortSignal): Promise<CodexEvent[]> {
-    if (this.disconnected) throw new Error("Codex disconnected. Restart Collie.");
+    if (this.disconnected && this.inbox.empty) throw new Error("Codex disconnected. Restart Collie.");
     if (!this.sessions.size) throw new Error("No Codex sessions created yet");
     return this.inbox.wait(signal);
   }

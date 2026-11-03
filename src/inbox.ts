@@ -2,6 +2,8 @@ export class Inbox<T> {
   private events: T[] = [];
   private wake?: () => void;
 
+  get empty(): boolean { return this.events.length === 0; }
+
   push(event: T): void {
     this.events.push(event);
     this.wake?.();

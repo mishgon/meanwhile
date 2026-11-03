@@ -57,8 +57,18 @@ test("routes asynchronous replies, steers active turns, and exposes unsupported 
   await codex.send(first, "new task");
   assert.equal(requests.at(-1).method, "turn/start");
   await assert.rejects(codex.send("other user's session", "hello"), /Unknown session/);
-  const disconnected = codex.wait();
+  const disconnected = new Promise<void>((resolve) => {
+    const push = codex.inbox.push.bind(codex.inbox);
+    t.mock.method(codex.inbox, "push", (event) => {
+      push(event);
+      if (event.type === "disconnected") resolve();
+    });
+  });
+  notify("item/completed", { threadId: second, item: { type: "agentMessage", text: "saved before disconnect" } });
   socket!.close();
-  assert.equal((await disconnected)[0].type, "disconnected");
+  await disconnected;
+  const saved = await codex.wait();
+  assert.equal(saved[0].text, "saved before disconnect");
+  assert.equal(saved[1].type, "disconnected");
   await assert.rejects(codex.wait(), /disconnected/);
 });
