@@ -49,7 +49,7 @@ export class Codex {
   }
 
   async send(sessionId: string, message: string): Promise<void> {
-    if (!this.sessions.has(sessionId)) throw new Error("Unknown session in this Collie process");
+    if (!this.sessions.has(sessionId)) throw new Error("Unknown session in this Meanwhile process");
     const rpc = await this.connect();
     const active = this.sessions.get(sessionId);
     const params = { threadId: sessionId, input: [{ type: "text", text: message, text_elements: [] }] };
@@ -61,7 +61,7 @@ export class Codex {
   }
 
   async wait(signal?: AbortSignal): Promise<CodexEvent[]> {
-    if (this.disconnected && this.inbox.empty) throw new Error("Codex disconnected. Restart Collie.");
+    if (this.disconnected && this.inbox.empty) throw new Error("Codex disconnected. Restart Meanwhile.");
     if (!this.sessions.size) throw new Error("No Codex sessions created yet");
     return this.inbox.wait(signal);
   }

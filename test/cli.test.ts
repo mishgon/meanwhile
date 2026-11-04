@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 test("CLI selects the current ChatGPT provider without credentials", () => {
-  const agentDir = mkdtempSync(join(tmpdir(), "collie-cli-"));
+  const agentDir = mkdtempSync(join(tmpdir(), "meanwhile-cli-"));
   try {
     const child = spawnSync(process.execPath, [
       "--import", "tsx", "src/cli.ts", "--mode", "rpc", "--no-session", "--offline",

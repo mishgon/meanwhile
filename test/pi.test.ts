@@ -3,21 +3,42 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { createAgentSession, DefaultResourceLoader, initTheme, ModelRuntime, SessionManager, SettingsManager, ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
+import type { TUI } from "@earendil-works/pi-tui";
 import { Codex } from "../src/codex.js";
-import { collieExtension, systemPrompt } from "../src/extension.js";
+import { meanwhileExtension, systemPrompt } from "../src/extension.js";
 
-test("pi isolates Collie context and delivers user steering after waking wait", { timeout: 5000 }, async (t) => {
-  const cwd = await mkdtemp(join(tmpdir(), "collie-pi-"));
+test("pi isolates Meanwhile context and delivers user steering after waking wait", { timeout: 5000 }, async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "meanwhile-pi-"));
   try {
     await writeFile(join(cwd, "AGENTS.md"), "SECRET_PROJECT_INSTRUCTIONS");
     const settingsManager = SettingsManager.inMemory();
     const loader = new DefaultResourceLoader({
       cwd, agentDir: cwd, settingsManager, noExtensions: true, noSkills: true,
       noPromptTemplates: true, noContextFiles: true, systemPrompt,
-      extensionFactories: [collieExtension(cwd)],
+      extensionFactories: [meanwhileExtension(cwd)],
     });
     await loader.reload();
+    initTheme("dark", false);
+    const tools = loader.getExtensions().extensions.flatMap(extension => [...extension.tools.values()]);
+    assert.equal(tools.length, 3);
+    for (const { definition } of tools) {
+      const row = new ToolExecutionComponent(definition.name, "call-1", { session_id: "private-id" },
+        {}, definition, { requestRender() {} } as TUI, cwd);
+      assert.deepEqual(row.render(80), [], "streaming call must be invisible");
+      row.setArgsComplete();
+      row.markExecutionStarted();
+      assert.deepEqual(row.render(80), [], "running call must be invisible");
+      row.updateResult({ content: [{ type: "text", text: "raw agent report" }], isError: false });
+      for (const expanded of [false, true]) {
+        row.setExpanded(expanded);
+        assert.deepEqual(row.render(40), []);
+        assert.deepEqual(row.render(120), []);
+      }
+      row.updateResult({ content: [{ type: "text", text: "Codex disconnected" }], isError: true });
+      assert.match(row.render(80).join("\n"), /Codex disconnected/);
+      assert.ok(!row.render(80).join("\n").includes("private-id"));
+    }
     const modelRuntime = await ModelRuntime.create({
       authPath: join(cwd, "auth.json"), modelsPath: null, refreshOnCreate: false,
     });
