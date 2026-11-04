@@ -23,7 +23,7 @@ export class Rpc {
           this.onMessage(message);
           if (message.id !== undefined) {
             this.socket.send(JSON.stringify({ id: message.id, error: {
-              code: -32601, message: "Collie MVP does not support this request; no permission granted",
+              code: -32601, message: "Meanwhile MVP does not support this request; no permission granted",
             } }));
           }
         } else {
@@ -39,7 +39,7 @@ export class Rpc {
       }
     });
     socket.on("error", (error) => this.fail(error));
-    socket.on("close", () => this.fail(new Error("Codex disconnected. Restart Collie to connect again.")));
+    socket.on("close", () => this.fail(new Error("Codex disconnected. Restart Meanwhile to connect again.")));
   }
 
   static async connect(
@@ -54,7 +54,7 @@ export class Rpc {
     });
     const rpc = new Rpc(socket, onMessage, onDisconnect);
     try {
-      await rpc.request("initialize", { clientInfo: { name: "collie", version: "0.1.0" } });
+      await rpc.request("initialize", { clientInfo: { name: "meanwhile", version: "0.1.0" } });
       socket.send(JSON.stringify({ method: "initialized" }));
       return rpc;
     } catch (error) {
@@ -83,7 +83,7 @@ export class Rpc {
   }
 
   close(): void {
-    this.fail(new Error("Collie disconnected"), false);
+    this.fail(new Error("Meanwhile disconnected"), false);
     this.socket.close();
   }
 

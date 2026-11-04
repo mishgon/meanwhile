@@ -1,8 +1,9 @@
-import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import type { ExtensionFactory, ToolRenderers } from "@earendil-works/pi-coding-agent";
+import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { Codex } from "./codex.js";
 
-export const systemPrompt = `You are Collie, a co-user helping the user manage Codex agents.
+export const systemPrompt = `You are Meanwhile, a co-user helping the user manage Codex agents.
 Discuss goals with the user and delegate tasks through your tools. You cannot inspect files or run commands yourself.
 create_codex_session creates an independent read-only agent in the user's working directory.
 send_to_codex_session sends a task or steers an active agent; acceptance does not mean completion.
@@ -19,7 +20,18 @@ const result = (value: unknown) => ({
   content: [{ type: "text" as const, text: JSON.stringify(value) }], details: {},
 });
 
-export function collieExtension(cwd: string): ExtensionFactory {
+const invisible = { render: () => [] as string[], invalidate() {} };
+const chatRenderers: ToolRenderers = {
+  renderShell: "self",
+  renderCall: () => invisible,
+  renderResult: (result, _options, theme, context) => {
+    if (!context.isError) return invisible;
+    const message = result.content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n");
+    return new Text(theme.fg("error", message || "An action failed."), 0, 0);
+  },
+};
+
+export function meanwhileExtension(cwd: string): ExtensionFactory {
   return (pi) => {
     let codex = new Codex(cwd);
     pi.on("before_agent_start", () => ({ systemPrompt }));
@@ -35,12 +47,14 @@ export function collieExtension(cwd: string): ExtensionFactory {
       codex = new Codex(cwd);
     });
     pi.registerTool({
+      ...chatRenderers,
       name: "create_codex_session", label: "Create Codex session",
       description: "Create a new read-only Codex session in the launch directory. Returns its ID.",
       parameters: Type.Object({}),
       async execute() { return result({ session_id: await codex.create() }); },
     });
     pi.registerTool({
+      ...chatRenderers,
       name: "send_to_codex_session", label: "Send to Codex session",
       description: "Send a message to a session, steering it if active. Returns when accepted, not when finished.",
       parameters: Type.Object({ session_id: Type.String(), message: Type.String() }),
@@ -50,6 +64,7 @@ export function collieExtension(cwd: string): ExtensionFactory {
       },
     });
     pi.registerTool({
+      ...chatRenderers,
       name: "wait", label: "Wait for Codex",
       description: "Receive queued Codex events, or wait for the next event. User input or Escape interrupts waiting.",
       parameters: Type.Object({}),
