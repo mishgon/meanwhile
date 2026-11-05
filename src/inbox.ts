@@ -1,5 +1,5 @@
 export class Inbox<T> {
-  private events: T[] = [];
+  private readonly events: T[] = [];
   private wake?: () => void;
 
   get empty(): boolean { return this.events.length === 0; }
@@ -15,12 +15,12 @@ export class Inbox<T> {
 
   async wait(signal?: AbortSignal): Promise<T[]> {
     signal?.throwIfAborted();
-    if (this.wake) throw new Error("Another wait is already pending");
+    if (this.wake) throw new Error('Another wait is already pending');
     if (this.events.length === 0) {
       await new Promise<void>((resolve, reject) => {
         const cleanup = () => {
           this.wake = undefined;
-          signal?.removeEventListener("abort", abort);
+          signal?.removeEventListener('abort', abort);
         };
         const abort = () => {
           cleanup();
@@ -30,7 +30,7 @@ export class Inbox<T> {
           cleanup();
           resolve();
         };
-        signal?.addEventListener("abort", abort, { once: true });
+        signal?.addEventListener('abort', abort, { once: true });
       });
     }
     signal?.throwIfAborted();

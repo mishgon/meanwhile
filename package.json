@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "tsc",
-    "check": "tsc --noEmit",
+    "check": "tsc -p tsconfig.check.json",
     "test": "node --import tsx --test test/*.test.ts",
     "start": "node --import tsx src/cli.ts"
   },
@@ -17,11 +17,12 @@
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.5.0",
+    "@earendil-works/pi-tui": "1.5.0",
     "typebox": "1.3.27",
-    "ws": "8.22.1",
-    "@earendil-works/pi-tui": "1.5.0"
+    "ws": "8.22.1"
   },
   "devDependencies": {
+    "@earendil-works/pi-ai": "1.5.0",
     "@types/node": "^22.0.0",
     "@types/ws": "^8.18.0",
     "tsx": "^4.20.0",
