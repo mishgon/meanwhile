@@ -1,45 +1,57 @@
-import WebSocket from "ws";
+import WebSocket from 'ws';
 
 export interface ServerMessage {
   id?: string | number;
   method: string;
-  params?: Record<string, any>;
+  params?: Record<string, unknown>;
+}
+
+interface RpcEnvelope {
+  id?: string | number;
+  method?: string;
+  params?: Record<string, unknown>;
+  result?: unknown;
+  error?: { message: string };
 }
 
 export class Rpc {
   private sequence = 0;
-  private pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
+  private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
   private closed = false;
 
   private constructor(
-    private socket: WebSocket,
-    private onMessage: (message: ServerMessage) => void,
-    private onDisconnect: (error: Error) => void,
+    private readonly socket: WebSocket,
+    private readonly onMessage: (message: ServerMessage) => void,
+    private readonly onDisconnect: (error: Error) => void,
   ) {
-    socket.on("message", (data) => {
+    socket.on('message', (data) => {
       try {
-        const message = JSON.parse(data.toString());
-        if (typeof message.method === "string") {
-          this.onMessage(message);
+        const message = JSON.parse(data.toString()) as RpcEnvelope;
+        if (typeof message.method === 'string') {
+          this.onMessage({ id: message.id, method: message.method, params: message.params });
           if (message.id !== undefined) {
             this.socket.send(JSON.stringify({ id: message.id, error: {
-              code: -32601, message: "Meanwhile MVP does not support this request; no permission granted",
+              code: -32601, message: 'Meanwhile MVP does not support this request; no permission granted',
             } }));
           }
         } else {
+          if (typeof message.id !== 'number') return;
           const pending = this.pending.get(message.id);
           if (!pending) return;
           this.pending.delete(message.id);
-          if (message.error) pending.reject(new Error(message.error.message));
-          else pending.resolve(message.result);
+          if (message.error) {
+            pending.reject(new Error(message.error.message));
+          } else {
+            pending.resolve(message.result);
+          }
         }
       } catch (error) {
         this.fail(new Error(`Invalid Codex response: ${String(error)}`));
         this.socket.close();
       }
     });
-    socket.on("error", (error) => this.fail(error));
-    socket.on("close", () => this.fail(new Error("Codex disconnected. Restart Meanwhile to connect again.")));
+    socket.on('error', (error) => this.fail(error));
+    socket.on('close', () => this.fail(new Error('Codex disconnected. Restart Meanwhile to connect again.')));
   }
 
   static async connect(
@@ -49,13 +61,13 @@ export class Rpc {
   ): Promise<Rpc> {
     const socket = new WebSocket(url, { handshakeTimeout: 10_000 });
     await new Promise<void>((resolve, reject) => {
-      socket.once("open", resolve);
-      socket.once("error", reject);
+      socket.once('open', resolve);
+      socket.once('error', reject);
     });
     const rpc = new Rpc(socket, onMessage, onDisconnect);
     try {
-      await rpc.request("initialize", { clientInfo: { name: "meanwhile", version: "0.1.0" } });
-      socket.send(JSON.stringify({ method: "initialized" }));
+      await rpc.request('initialize', { clientInfo: { name: 'meanwhile', version: '0.1.0' } });
+      socket.send(JSON.stringify({ method: 'initialized' }));
       return rpc;
     } catch (error) {
       rpc.close();
@@ -63,8 +75,8 @@ export class Rpc {
     }
   }
 
-  request(method: string, params: unknown): Promise<any> {
-    if (this.closed) return Promise.reject(new Error("Codex connection is closed"));
+  request(method: string, params: unknown): Promise<unknown> {
+    if (this.closed) return Promise.reject(new Error('Codex connection is closed'));
     const id = ++this.sequence;
     return new Promise((resolve, reject) => {
       // A lost acknowledgement leaves execution uncertain: do not retry automatically.
@@ -83,14 +95,16 @@ export class Rpc {
   }
 
   close(): void {
-    this.fail(new Error("Meanwhile disconnected"), false);
+    this.fail(new Error('Meanwhile disconnected'), false);
     this.socket.close();
   }
 
   private fail(error: Error, notify = true): void {
     if (this.closed) return;
     this.closed = true;
-    for (const request of this.pending.values()) request.reject(error);
+    for (const request of this.pending.values()) {
+      request.reject(error);
+    }
     this.pending.clear();
     if (notify) this.onDisconnect(error);
   }
