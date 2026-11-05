@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { meanwhileExtension, systemPrompt } from "./extension.js";
 
-process.env.PI_CODING_AGENT_DIR ??= join(homedir(), ".collie");
+process.env.PI_CODING_AGENT_DIR ??= join(homedir(), ".meanwhile");
 const { main } = await import("@earendil-works/pi-coding-agent");
 const args = process.argv.slice(2);
 const separator = args.indexOf("--");
