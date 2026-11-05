@@ -38,7 +38,7 @@ test('routes asynchronous replies, steers active turns, and exposes unsupported 
       if (message.id === undefined) return;
       let result = {};
       if (message.method === 'thread/start') {
-        assert.equal(message.params?.sandbox, 'read-only');
+        assert.equal(Object.hasOwn(message.params ?? {}, 'sandbox'), false);
         result = { thread: { id: `s${++count}` } };
       }
       if (message.method === 'turn/start') {
