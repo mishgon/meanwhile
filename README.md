@@ -1,7 +1,7 @@
 # Meanwhile
 
 A terminal co-user for managing Codex sessions through one conversation.
-Built on pi's UI and agent loop. The first version supports read-only tasks.
+Built on pi's UI and agent loop. Worker sessions use Codex's configured sandbox.
 
 ## Run
 
@@ -26,7 +26,7 @@ architecture, then compare their answers.” Launch Meanwhile from that reposito
 
 Meanwhile has three tools:
 
-- `create_codex_session`: create a read-only Codex session in the launch directory.
+- `create_codex_session`: create a Codex session in the launch directory.
 - `send_to_codex_session`: start a turn or steer an active turn; return on acceptance.
 - `wait`: receive queued agent messages, completion events and errors, or wait for one.
 
