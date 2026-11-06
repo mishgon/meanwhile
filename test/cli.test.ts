@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-test('CLI selects the current ChatGPT provider without credentials', () => {
+function getState(args: string[] = []) {
   const agentDir = mkdtempSync(join(tmpdir(), 'meanwhile-cli-'));
   try {
     const child = spawnSync(process.execPath, [
-      '--import', 'tsx', 'src/cli.ts', '--mode', 'rpc', '--no-session', '--offline',
+      '--import', 'tsx', 'src/cli.ts', '--mode', 'rpc', '--no-session', '--offline', ...args,
     ], {
       env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, OPENAI_API_KEY: '' },
       input: '{"id":"state","type":"get_state"}\n',
@@ -20,10 +20,28 @@ test('CLI selects the current ChatGPT provider without credentials', () => {
     const state = child.stdout.trim().split('\n').map(line => JSON.parse(line))
       .find(message => message.id === 'state');
     assert.equal(state?.success, true);
-    assert.equal(state.data.model.provider, 'openai');
-    assert.equal(state.data.model.id, 'gpt-6.1-terra');
-    assert.equal(state.data.thinkingLevel, 'low');
+    return state.data;
   } finally {
     rmSync(agentDir, { recursive: true, force: true });
   }
+}
+
+test('CLI selects the current ChatGPT provider without credentials', () => {
+  const state = getState();
+  assert.equal(state.model.provider, 'openai');
+  assert.equal(state.model.id, 'gpt-6.1-terra');
+  assert.equal(state.thinkingLevel, 'low');
+});
+
+test('CLI accepts explicit model and reasoning settings before the end-of-options marker', () => {
+  const state = getState(['--provider', 'openai', '--model', 'gpt-6.1-sol', '--thinking', 'high', '--']);
+  assert.equal(state.model.provider, 'openai');
+  assert.equal(state.model.id, 'gpt-6.1-sol');
+  assert.equal(state.thinkingLevel, 'high');
+});
+
+test('CLI accepts a different provider', () => {
+  const state = getState(['--provider', 'anthropic', '--model', 'claude-sonnet-4-6']);
+  assert.equal(state.model.provider, 'anthropic');
+  assert.equal(state.model.id, 'claude-sonnet-4-6');
 });

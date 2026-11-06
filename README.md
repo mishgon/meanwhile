@@ -16,7 +16,10 @@ meanwhile
 
 In Meanwhile, use `/login` and select OpenAI → Sign in with ChatGPT to use your
 ChatGPT subscription. Meanwhile defaults to `openai/gpt-6.1-terra` with low
-reasoning. pi settings, credentials and conversations live in `~/.meanwhile`
+reasoning. Override these defaults with pi flags, for example
+`meanwhile --model gpt-6.1-sol --thinking high`, or use `--provider` and `--model`
+together for another provider. The coordinator tool and context restrictions
+remain enforced. pi settings, credentials and conversations live in `~/.meanwhile`
 (override with `PI_CODING_AGENT_DIR`). Codex keeps its own credentials.
 
 For example: “Ask two agents to independently explain this repository's
