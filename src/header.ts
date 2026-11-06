@@ -15,15 +15,14 @@ export function createHeader(cwd: string, theme: Pick<Theme, 'bold' | 'fg'>) {
   const directory = replaceControlCharacters(path);
   return {
     render(width: number) {
-      const title = ' ∞ Meanwhile';
-      const release = `v${version}`;
-      const gap = width - visibleWidth(title) - visibleWidth(release) - 1;
-      const heading = gap >= 3
-        ? theme.bold(title) + ' '.repeat(gap) + theme.fg('dim', release)
+      const title = '  ∞ Meanwhile';
+      const release = ` (v${version})`;
+      const heading = visibleWidth(title + release) <= width
+        ? theme.bold(title) + theme.fg('dim', release)
         : theme.bold(title);
       return [
         truncateToWidth(heading, width),
-        truncateToWidth(theme.fg('dim', `   ${directory}`), width),
+        truncateToWidth(theme.fg('dim', `    ${directory}`), width),
       ];
     },
     invalidate() {},

@@ -17,10 +17,11 @@ test('header fits narrow terminals and aligns metadata despite ANSI styling', ()
     assert.ok(lines.every(line => visibleWidth(line) <= width));
   }
   const [title, path] = header.render(80).map(stripTerminalSequences);
-  assert.ok(title.startsWith(' ∞ Meanwhile'));
-  assert.equal(visibleWidth(title), 79);
-  assert.match(title, /v\d+\.\d+\.\d+$/);
-  assert.equal(path, '   ~/项目/long-project-name');
+  assert.match(title, /^  ∞ Meanwhile \(v\d+\.\d+\.\d+\)$/);
+  assert.equal(path, '    ~/项目/long-project-name');
+  assert.equal(title.indexOf('Meanwhile'), path.indexOf('~'));
+  assert.equal(stripTerminalSequences(header.render(visibleWidth(title))[0]), title);
+  assert.equal(stripTerminalSequences(header.render(visibleWidth(title) - 1)[0]), '  ∞ Meanwhile');
   assert.ok(!stripTerminalSequences(header.render(16)[0]).includes('v0.'));
 });
 
