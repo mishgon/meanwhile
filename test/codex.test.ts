@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Codex, type CodexEvent } from '../src/codex.js';
+import { Rpc } from '../src/rpc.js';
 import { createServer } from './server.js';
 
 test('delivers messages, tracks turns, and reports failures without duplicate completion', { timeout: 5000 }, async (t) => {
@@ -107,4 +108,28 @@ test('answers complete requests once and rejects wrong, resolved, and disconnect
   await server.flush();
   await codex.close();
   await assert.rejects(codex.answer(first, 44, answers), /closed/);
+});
+
+test('a failed initial connection can be retried without recreating the client', async (t) => {
+  const server = await createServer(t);
+  const codex = new Codex('/workspace', () => {}, server.url);
+  t.after(() => codex.close());
+  t.mock.method(Rpc, 'connect', async () => { throw new Error('Temporary startup failure'); }, { times: 1 });
+  await assert.rejects(codex.create(), /Temporary startup failure/);
+  assert.equal(await codex.create(), 's1');
+});
+
+test('malformed agent messages are rejected at the protocol boundary', async (t) => {
+  const server = await createServer(t);
+  let report!: (event: CodexEvent) => void;
+  const failure = new Promise<CodexEvent>((resolve) => { report = resolve; });
+  const codex = new Codex('/workspace', report, server.url);
+  t.after(() => codex.close());
+  const id = await codex.create();
+  server.notify('item/completed', { threadId: id, item: { type: 'agentMessage', text: 123 } });
+  const event = await failure;
+  assert.equal(event.type, 'codex_error');
+  assert.ok(event.type === 'codex_error');
+  assert.match(event.message, /Failed to handle Codex item\/completed/);
+  await assert.rejects(codex.send(id, 'hello'), /closed/);
 });
