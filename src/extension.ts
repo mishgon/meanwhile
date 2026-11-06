@@ -3,6 +3,7 @@ import { Text, truncateToWidth } from '@earendil-works/pi-tui';
 import { Type } from 'typebox';
 import { Codex, type CodexEvent } from './codex.js';
 import { createHeader } from './header.js';
+import { ChatEditor } from './editor.js';
 
 export const systemPrompt = `You are Meanwhile, the user's point of contact for managing their
 activities through conversations with other agents.
@@ -59,6 +60,8 @@ export function meanwhileExtension(
     let codex: Codex;
     pi.on('session_start', (_event, ctx) => {
       if (ctx.mode === 'tui') {
+        ctx.ui.setEditorComponent((tui, theme, keybindings) =>
+          new ChatEditor(tui, theme, keybindings, () => ctx.ui.theme));
         ctx.ui.setHeader((_tui, theme) => createHeader(ctx.cwd, theme));
         ctx.ui.setFooter((_tui, theme) => ({
           render(width) {
