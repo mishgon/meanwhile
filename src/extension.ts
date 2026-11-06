@@ -58,7 +58,6 @@ export function meanwhileExtension(
     let codex: Codex;
     pi.on('session_start', (_event, ctx) => {
       if (ctx.mode === 'tui') {
-        ctx.ui.setTitle('Meanwhile');
         ctx.ui.setHeader((_tui, theme) => new Text(theme.bold('Meanwhile'), 1, 0));
         ctx.ui.setFooter((_tui, theme) => ({
           render(width) {
