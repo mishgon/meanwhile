@@ -28,6 +28,7 @@ export async function createServer(t: TestContext) {
   const activeTurns = new Map<string, string>();
   const requests: ClientMessage[] = [];
   const replies: ClientMessage[] = [];
+  const ignoredMethods = new Set<string>();
   function notify(method: string, params: unknown, id?: string | number) {
     if (method === 'turn/completed') activeTurns.delete((params as { threadId: string }).threadId);
     socket.send(JSON.stringify({ method, params, id }));
@@ -38,7 +39,7 @@ export async function createServer(t: TestContext) {
       const message = JSON.parse(data.toString()) as ClientMessage;
       if (!message.method) { replies.push(message); return; }
       requests.push(message);
-      if (message.id === undefined) return;
+      if (message.id === undefined || ignoredMethods.has(message.method)) return;
       let result = {};
       if (message.method === 'thread/start') result = { thread: { id: `s${++count}` } };
       if (message.method === 'turn/start') {
@@ -55,7 +56,8 @@ export async function createServer(t: TestContext) {
     });
   });
   return {
-    url: `ws://127.0.0.1:${address.port}`, requests, replies, notify,
+    url: `ws://127.0.0.1:${address.port}`, requests, replies, notify, ignoredMethods,
+    sendRaw(text: string) { socket.send(text); },
     async flush() {
       const pong = once(socket, 'pong');
       socket.ping();

@@ -1,15 +1,15 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { Type, type Static } from 'typebox';
+import { Assert } from 'typebox/value';
 import { Rpc, type ServerMessage } from './rpc.js';
 
-interface CodexQuestion {
-  id: string;
-  header: string;
-  question: string;
-  isOther: boolean;
-  isSecret: boolean;
-  options: Array<{ label: string; description: string }> | null;
-}
+const QUESTION = Type.Object({
+  id: Type.String(), header: Type.String(), question: Type.String(),
+  isOther: Type.Boolean(), isSecret: Type.Boolean(),
+  options: Type.Union([Type.Null(), Type.Array(Type.Object({ label: Type.String(), description: Type.String() }))]),
+});
+type CodexQuestion = Static<typeof QUESTION>;
 
 export type CodexAnswers = Record<string, { answers: string[] }>;
 
@@ -60,13 +60,17 @@ export class Codex {
         this.questions.clear();
         if (!this.closed) this.onEvent({ type: 'codex_error', message: error.message });
       });
-    })();
+    })().catch((error) => {
+      this.connection = undefined;
+      throw error;
+    });
   }
 
   async create(): Promise<string> {
     const rpc = await this.connect();
     const result = await rpc.request('thread/start', { cwd: this.cwd });
-    const { thread: { id } } = result as { thread: { id: string } };
+    Assert(Type.Object({ thread: Type.Object({ id: Type.String() }) }), result);
+    const { thread: { id } } = result;
     this.sessions.set(id, { turnId: null, hasFinalAnswer: false });
     return id;
   }
@@ -103,7 +107,8 @@ export class Codex {
 
   private receive({ method, params = {}, id }: ServerMessage): boolean {
     if (this.closed) return false;
-    const sessionId = params.threadId as string | undefined;
+    const sessionId = params.threadId;
+    if (sessionId !== undefined) Assert(Type.String(), sessionId);
     const session = sessionId === undefined ? undefined : this.sessions.get(sessionId);
     if (id !== undefined && sessionId === undefined) {
       this.onEvent({ type: 'codex_error', message: `Unsupported Codex request rejected: ${method}` });
@@ -113,36 +118,47 @@ export class Codex {
     const error = (message: string) => this.onEvent({ type: 'codex_error', session_id: sessionId, message });
     if (id !== undefined) {
       if (method === 'item/tool/requestUserInput') {
-        const questions = params.questions as CodexQuestion[];
+        Assert(Type.Object({ questions: Type.Array(QUESTION), isBlocking: Type.Boolean() }), params);
+        const questions = params.questions;
         this.questions.set(id, { sessionId, questions });
         this.onEvent({ type: 'codex_questions', session_id: sessionId, request_id: id,
-          questions, isBlocking: params.isBlocking === true });
+          questions, isBlocking: params.isBlocking });
         return true;
       }
       error(`Unsupported Codex request rejected (${method}); no permission granted.`);
     } else if (method === 'serverRequest/resolved') {
-      const requestId = params.requestId as string | number;
+      Assert(Type.Union([Type.String(), Type.Number()]), params.requestId);
+      const requestId = params.requestId;
       if (this.questions.get(requestId)?.sessionId === sessionId) this.questions.delete(requestId);
     } else if (method === 'turn/started') {
-      const turn = params.turn as { id: string };
+      Assert(Type.Object({ id: Type.String() }), params.turn);
+      const turn = params.turn;
       session.turnId = turn.id;
       session.hasFinalAnswer = false;
     } else if (method === 'turn/completed') {
-      const turn = params.turn as { id: string; status: string; error?: { message: string } | null };
+      Assert(Type.Object({ id: Type.String(), status: Type.String(),
+        error: Type.Optional(Type.Union([Type.Null(), Type.Object({ message: Type.String() })])),
+      }), params.turn);
+      const turn = params.turn;
       if (session.turnId !== turn.id) return false;
       session.turnId = null;
       if (turn.status !== 'completed' || !session.hasFinalAnswer) {
         error(turn.error?.message ?? `Codex turn ${turn.status} without a final answer.`);
       }
     } else if (method === 'item/completed') {
-      const item = params.item as { type: string; text?: string; phase?: 'commentary' | 'final_answer' | null };
-      if (item.type === 'agentMessage' && typeof item.text === 'string') {
+      Assert(Type.Object({ type: Type.String() }), params.item);
+      const item = params.item;
+      if (item.type === 'agentMessage') {
+        Assert(Type.Object({ text: Type.String(), phase: Type.Optional(Type.Union([
+          Type.Literal('commentary'), Type.Literal('final_answer'), Type.Null(),
+        ])) }), item);
         if (item.phase !== 'commentary') session.hasFinalAnswer = true;
         this.onEvent({ type: 'codex_message', session_id: sessionId,
           message: item.text, phase: item.phase ?? null });
       }
     } else if (method === 'error') {
-      const failure = params.error as { message: string };
+      Assert(Type.Object({ message: Type.String() }), params.error);
+      const failure = params.error;
       error(`${failure.message}${params.willRetry ? ' Codex will retry.' : ''}`);
     }
     return false;
