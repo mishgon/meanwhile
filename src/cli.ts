@@ -10,7 +10,7 @@ const separator = args.indexOf('--');
 const defaults = [
   '--provider', 'openai', '--model', 'gpt-6.1-terra', '--thinking', 'low',
   '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates', '--no-context-files',
-  '--tools', 'create_codex_session,send_to_codex_session',
+  '--tools', 'create_codex_session,send_to_codex_session,answer_codex_questions',
   '--system-prompt', systemPrompt,
 ];
 // Keep enforced options before the user's end-of-options marker.

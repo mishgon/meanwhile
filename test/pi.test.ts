@@ -24,7 +24,7 @@ test('pi wakes on worker messages, accepts steering, and ignores worker events a
     await loader.reload();
     initTheme('dark', false);
     const tools = loader.getExtensions().extensions.flatMap(extension => [...extension.tools.values()]);
-    assert.equal(tools.length, 2);
+    assert.equal(tools.length, 3);
     for (const { definition } of tools) {
       const row = new ToolExecutionComponent(definition.name, 'call-1', { session_id: 'private-id' },
         {}, definition, { requestRender() {} } as TUI, cwd);
@@ -51,13 +51,14 @@ test('pi wakes on worker messages, accepts steering, and ignores worker events a
     const { session } = await createAgentSession({
       cwd, agentDir: cwd, settingsManager, resourceLoader: loader, modelRuntime, model,
       sessionManager: SessionManager.inMemory(cwd),
-      tools: ['create_codex_session', 'send_to_codex_session'],
+      tools: ['answer_codex_questions', 'create_codex_session', 'send_to_codex_session'],
     });
     try {
-      assert.deepEqual(session.getActiveToolNames().sort(), ['create_codex_session', 'send_to_codex_session']);
+      assert.deepEqual(session.getActiveToolNames().sort(), ['answer_codex_questions', 'create_codex_session', 'send_to_codex_session']);
       assert.ok(!session.systemPrompt.includes('SECRET_PROJECT_INSTRUCTIONS'));
       await session.bindExtensions({});
       let calls = 0;
+      let answered = false;
       let finalContext = '';
       let release: (() => void) | undefined;
       let entered!: () => void;
@@ -69,17 +70,23 @@ test('pi wakes on worker messages, accepts steering, and ignores worker events a
           entered();
           await new Promise<void>((resolve) => { release = resolve; });
         }
+        const answer = context.messages.some(message => message.role === 'user' &&
+          JSON.stringify(message.content).includes('Which project?')) && !answered;
+        if (answer) answered = true;
+        const toolUse = first || answer;
         const message: AssistantMessage = {
           role: 'assistant', content: first
             ? [{ type: 'toolCall', id: 'c1', name: 'create_codex_session', arguments: {} }]
-            : [{ type: 'text', text: 'Update for the user' }],
+            : answer ? [{ type: 'toolCall', id: 'a1', name: 'answer_codex_questions', arguments: {
+              session_id: 's1', request_id: 'question-request', answers: { scope: { answers: ['Meanwhile'] } },
+            } }] : [{ type: 'text', text: 'Update for the user' }],
           api: model.api, provider: model.provider, model: model.id,
           usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
             cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
-          stopReason: first ? 'toolUse' : 'stop', timestamp: Date.now(),
+          stopReason: toolUse ? 'toolUse' : 'stop', timestamp: Date.now(),
         };
         const stream = createAssistantMessageEventStream();
-        stream.push({ type: 'done', reason: first ? 'toolUse' : 'stop', message });
+        stream.push({ type: 'done', reason: toolUse ? 'toolUse' : 'stop', message });
         return stream;
       };
       await session.prompt('Create a worker');
@@ -105,6 +112,23 @@ test('pi wakes on worker messages, accepts steering, and ignores worker events a
       assert.ok(custom.every(message => message.role === 'custom' && !message.display));
       const messages = JSON.parse(finalContext).messages as Array<{ role: string; content: unknown }>;
       assert.equal(messages.find(message => JSON.stringify(message.content).includes('Final report'))?.role, 'user');
+      const answeredRun = new Promise<void>((resolve) => {
+        const unsubscribe = session.subscribe((event) => {
+          if (event.type === 'agent_settled') { unsubscribe(); resolve(); }
+        });
+      });
+      server.notify('item/tool/requestUserInput', { threadId: 's1', isBlocking: true, questions: [{
+        id: 'scope', header: 'Scope', question: 'Which project?', isOther: true, isSecret: false, options: null,
+      }] }, 'question-request');
+      await answeredRun;
+      await server.flush();
+      assert.deepEqual(server.replies, [{
+        id: 'question-request', result: { answers: { scope: { answers: ['Meanwhile'] } } },
+      }]);
+      const toolReply = session.messages.find(message => message.role === 'toolResult' && message.toolCallId === 'a1');
+      assert.ok(toolReply?.role === 'toolResult');
+      assert.equal(toolReply.isError, false);
+      assert.deepEqual(toolReply.content, [{ type: 'text', text: '{"error":null}' }]);
       const count = calls;
       server.notify('item/completed', { threadId: 's1', item: { type: 'agentMessage', text: 'Late report' } });
       await session.extensionRunner.emit({ type: 'session_shutdown', reason: 'new' });
@@ -112,6 +136,9 @@ test('pi wakes on worker messages, accepts steering, and ignores worker events a
       assert.ok(!JSON.stringify(session.messages).includes('Late report'));
       assert.equal(calls, count);
 
-    } finally { session.dispose(); }
+    } finally {
+      await session.extensionRunner.emit({ type: 'session_shutdown', reason: 'quit' });
+      session.dispose();
+    }
   } finally { await rm(cwd, { recursive: true, force: true }); }
 });

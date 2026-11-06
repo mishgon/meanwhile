@@ -10,7 +10,7 @@ test('delivers messages, tracks turns, and reports failures without duplicate co
   const disconnect = new Promise<void>((resolve) => { disconnected = resolve; });
   const codex = new Codex('/workspace', (event) => {
     events.push(event);
-    if (event.message.includes('disconnected')) disconnected();
+    if (event.type === 'codex_error' && event.message.includes('disconnected')) disconnected();
   }, server.url);
   t.after(() => codex.close());
   const first = await codex.create();
@@ -35,12 +35,12 @@ test('delivers messages, tracks turns, and reports failures without duplicate co
   assert.equal(server.requests.at(-1)?.method, 'turn/start');
   server.notify('turn/completed', { threadId: first, turn: { id: 't3', status: 'completed' } });
   server.notify('turn/completed', { threadId: second, turn: { id: 't2', status: 'failed', error: { message: 'Worker failed' } } });
-  server.notify('item/tool/requestUserInput', { threadId: first, questions: [] }, 99);
+  server.notify('item/commandExecution/requestApproval', { threadId: first }, 99);
   await server.flush();
   assert.equal(events.length, 5);
-  assert.match(events[2].message, /without a final answer/);
-  assert.equal(events[3].message, 'Worker failed');
-  assert.match(events[4].message, /Request rejected/);
+  assert.match(events[2].type === 'codex_error' ? events[2].message : '', /without a final answer/);
+  assert.equal(events[3].type === 'codex_error' ? events[3].message : '', 'Worker failed');
+  assert.match(events[4].type === 'codex_error' ? events[4].message : '', /request rejected/);
   assert.equal(server.replies[0].error?.code, -32601);
   await assert.rejects(codex.send('unknown', 'hello'), /Unknown session/);
   server.disconnect();
@@ -57,4 +57,50 @@ test('closed clients ignore late events and cannot reconnect', async (t) => {
   await codex.close();
   assert.deepEqual(events, []);
   await assert.rejects(codex.create(), /closed/);
+});
+
+test('answers complete requests once and rejects wrong, resolved, and disconnected requests', { timeout: 5000 }, async (t) => {
+  const server = await createServer(t);
+  const events: CodexEvent[] = [];
+  const codex = new Codex('/workspace', event => events.push(event), server.url);
+  t.after(() => codex.close());
+  const first = await codex.create();
+  const second = await codex.create();
+  await codex.send(first, 'start');
+  const questions = ['scope', 'style'].map(id => ({
+    id, header: id, question: `Choose ${id}`, isOther: true, isSecret: false,
+    options: [{ label: 'Default', description: 'Use the default' }],
+  }));
+  const answers = { scope: { answers: ['Meanwhile'] }, style: { answers: ['Default'] } };
+  server.notify('item/tool/requestUserInput', { threadId: first, turnId: 't1', questions, isBlocking: true }, 42);
+  server.notify('item/tool/requestUserInput', { threadId: second, questions, isBlocking: false }, '42');
+  await server.flush();
+  assert.deepEqual(events[0], {
+    type: 'codex_questions', session_id: first, request_id: 42, questions, isBlocking: true,
+  });
+  assert.equal(server.replies.length, 0, 'supported requests must not be auto-rejected');
+  await assert.rejects(codex.answer(second, 42, answers), /Unknown or resolved/);
+  await assert.rejects(codex.answer(first, 42, { scope: answers.scope }), /every question/);
+  await assert.rejects(codex.answer(first, 42, { ...answers, extra: { answers: ['no'] } }), /every question/);
+  await assert.rejects(codex.answer(first, 42, { ...answers, scope: { answers: [] } }), /every question/);
+  await codex.answer(first, 42, answers);
+  await assert.rejects(codex.answer(first, 42, answers), /Unknown or resolved/);
+  await server.flush();
+  assert.deepEqual(server.replies, [{ id: 42, result: { answers } }]);
+  // A request in another session cannot invalidate a same-ID pending request.
+  server.notify('serverRequest/resolved', { threadId: first, requestId: '42' });
+  await server.flush();
+  await codex.answer(second, '42', answers);
+  server.notify('item/tool/requestUserInput', { threadId: first, questions, isBlocking: false }, 'later');
+  server.notify('turn/completed', { threadId: first, turn: { id: 't1', status: 'completed' } });
+  await server.flush();
+  await codex.answer(first, 'later', answers);
+  server.notify('item/tool/requestUserInput', { threadId: first, questions, isBlocking: true }, 43);
+  server.notify('serverRequest/resolved', { threadId: first, requestId: 43 });
+  await server.flush();
+  await assert.rejects(codex.answer(first, 43, answers), /Unknown or resolved/);
+  server.notify('item/tool/requestUserInput', { threadId: first, questions, isBlocking: true }, 44);
+  await server.flush();
+  await codex.close();
+  await assert.rejects(codex.answer(first, 44, answers), /closed/);
 });
