@@ -15,7 +15,7 @@ and required checks pass.
 
 ## Code style
 
-Follow [Google Style Guides](https://google.github.io/styleguide/).
+Follow [Google Style Guides](docs/google-styleguide/README.md).
 Read and apply the guide for each language you work with, where available.
 
 ## Code Review Rules
