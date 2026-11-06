@@ -15,7 +15,10 @@ test('delivers messages, tracks turns, and reports failures without duplicate co
   t.after(() => codex.close());
   const first = await codex.create();
   const second = await codex.create();
-  assert.equal(Object.hasOwn(server.requests.find(r => r.method === 'thread/start')!.params!, 'sandbox'), false);
+  const settings = server.requests.find(r => r.method === 'thread/start')!.params!;
+  for (const override of ['sandbox', 'approvalPolicy', 'approvalsReviewer']) {
+    assert.equal(Object.hasOwn(settings, override), false);
+  }
   await codex.send(first, 'start');
   await codex.send(second, 'start');
   await codex.send(first, 'change direction');
