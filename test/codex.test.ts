@@ -19,8 +19,9 @@ test('delivers messages, tracks turns, and reports failures without duplicate co
   await codex.send(first, 'start');
   await codex.send(second, 'start');
   await codex.send(first, 'change direction');
-  assert.equal(server.requests.at(-1)?.method, 'turn/steer');
-  assert.equal(server.requests.at(-1)?.params?.expectedTurnId, 't1');
+  assert.equal(server.requests.at(-1)?.method, 'turn/start');
+  assert.equal(server.requests.at(-1)?.params?.expectedTurnId, undefined);
+  await Promise.all([codex.send(first, 'one update'), codex.send(first, 'another update')]);
   server.notify('item/completed', { threadId: second, item: { type: 'agentMessage', text: 'second first', phase: 'commentary' } });
   server.notify('item/completed', { threadId: first, item: { type: 'agentMessage', text: 'first done', phase: 'final_answer' } });
   server.notify('item/completed', { threadId: 'unowned', item: { type: 'agentMessage', text: 'ignore' } });
