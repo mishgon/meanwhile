@@ -1,24 +1,31 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { Inbox } from './inbox.js';
 import { Rpc, type ServerMessage } from './rpc.js';
 
-export interface CodexEvent {
-  source: 'codex';
+export type CodexEvent = {
+  type: 'codex_message';
+  session_id: string;
+  message: string;
+  phase: 'commentary' | 'final_answer' | null;
+} | {
+  type: 'codex_error';
   session_id?: string;
-  type: string;
-  [key: string]: unknown;
-}
+  message: string;
+};
 
 export class Codex {
-  readonly inbox = new Inbox<CodexEvent>();
-  private readonly sessions = new Map<string, string | null>();
+  private readonly sessions = new Map<string, { turnId: string | null; hasFinalAnswer: boolean }>();
   private connection?: Promise<Rpc>;
-  private disconnected = false;
+  private closed = false;
 
-  constructor(private readonly cwd: string, private readonly url?: string) {}
+  constructor(
+    private readonly cwd: string,
+    private readonly onEvent: (event: CodexEvent) => void,
+    private readonly url?: string,
+  ) {}
 
   private connect(): Promise<Rpc> {
+    if (this.closed) throw new Error('Codex connection is closed');
     return this.connection ??= (async () => {
       let url = this.url;
       if (!url) {
@@ -32,8 +39,7 @@ export class Codex {
         url = `ws+unix://${info.socketPath}:/`;
       }
       return Rpc.connect(url, (message) => this.receive(message), (error) => {
-        this.disconnected = true;
-        this.inbox.push({ source: 'codex', type: 'disconnected', message: error.message });
+        if (!this.closed) this.onEvent({ type: 'codex_error', message: error.message });
       });
     })();
   }
@@ -44,14 +50,14 @@ export class Codex {
       cwd: this.cwd, approvalPolicy: 'on-request', approvalsReviewer: 'user',
     });
     const { thread: { id } } = result as { thread: { id: string } };
-    this.sessions.set(id, null);
+    this.sessions.set(id, { turnId: null, hasFinalAnswer: false });
     return id;
   }
 
   async send(sessionId: string, message: string): Promise<void> {
     if (!this.sessions.has(sessionId)) throw new Error('Unknown session in this Meanwhile process');
     const rpc = await this.connect();
-    const active = this.sessions.get(sessionId);
+    const active = this.sessions.get(sessionId)!.turnId;
     const params = { threadId: sessionId, input: [{ type: 'text', text: message, text_elements: [] }] };
     if (active) {
       await rpc.request('turn/steer', { ...params, expectedTurnId: active });
@@ -60,43 +66,44 @@ export class Codex {
     }
   }
 
-  async wait(signal?: AbortSignal): Promise<CodexEvent[]> {
-    if (this.disconnected && this.inbox.empty) throw new Error('Codex disconnected. Restart Meanwhile.');
-    if (!this.sessions.size) throw new Error('No Codex sessions created yet');
-    return this.inbox.wait(signal);
-  }
-
   async close(): Promise<void> {
-    this.inbox.interrupt();
+    this.closed = true;
     if (this.connection) (await this.connection.catch(() => undefined))?.close();
   }
 
   private receive({ method, params = {}, id }: ServerMessage): void {
+    if (this.closed) return;
     const sessionId = params.threadId as string | undefined;
-    if (!(sessionId !== undefined && this.sessions.has(sessionId)) &&
-        !(id !== undefined && sessionId === undefined)) {
+    const session = sessionId === undefined ? undefined : this.sessions.get(sessionId);
+    if (id !== undefined && sessionId === undefined) {
+      this.onEvent({ type: 'codex_error', message: `Unsupported Codex request rejected: ${method}` });
       return;
     }
-    const base = { source: 'codex' as const, session_id: sessionId };
+    if (!session || sessionId === undefined) return;
+    const error = (message: string) => this.onEvent({ type: 'codex_error', session_id: sessionId, message });
     if (id !== undefined) {
-      this.inbox.push({ ...base, type: 'unsupported_request', method, request: params,
-        message: 'Request rejected: this MVP cannot answer structured questions or grant permissions.' });
-    } else if (sessionId === undefined) {
-      return;
+      error(`Request rejected (${method}): structured questions and permissions are not supported yet.`);
     } else if (method === 'turn/started') {
       const turn = params.turn as { id: string };
-      this.sessions.set(sessionId, turn.id);
+      session.turnId = turn.id;
+      session.hasFinalAnswer = false;
     } else if (method === 'turn/completed') {
-      const turn = params.turn as { id: string; status: string; error?: unknown };
-      if (this.sessions.get(sessionId) === turn.id) this.sessions.set(sessionId, null);
-      this.inbox.push({ ...base, type: 'turn_completed', status: turn.status, error: turn.error });
+      const turn = params.turn as { id: string; status: string; error?: { message: string } | null };
+      if (session.turnId !== turn.id) return;
+      session.turnId = null;
+      if (turn.status !== 'completed' || !session.hasFinalAnswer) {
+        error(turn.error?.message ?? `Codex turn ${turn.status} without a final answer.`);
+      }
     } else if (method === 'item/completed') {
-      const item = params.item as { type: string; text?: string; phase?: string };
-      if (item.type === 'agentMessage') {
-        this.inbox.push({ ...base, type: 'message', text: item.text, phase: item.phase });
+      const item = params.item as { type: string; text?: string; phase?: 'commentary' | 'final_answer' | null };
+      if (item.type === 'agentMessage' && typeof item.text === 'string') {
+        if (item.phase !== 'commentary') session.hasFinalAnswer = true;
+        this.onEvent({ type: 'codex_message', session_id: sessionId,
+          message: item.text, phase: item.phase ?? null });
       }
     } else if (method === 'error') {
-      this.inbox.push({ ...base, type: 'error', error: params.error, will_retry: params.willRetry });
+      const failure = params.error as { message: string };
+      error(`${failure.message}${params.willRetry ? ' Codex will retry.' : ''}`);
     }
   }
 }
