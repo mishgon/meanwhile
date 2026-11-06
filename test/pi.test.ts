@@ -8,8 +8,10 @@ import { createAgentSession, DefaultResourceLoader, initTheme, ModelRuntime, Ses
 import type { TUI } from '@earendil-works/pi-tui';
 import { Codex } from '../src/codex.js';
 import { meanwhileExtension, systemPrompt } from '../src/extension.js';
+import { createServer } from './server.js';
 
-test('pi isolates Meanwhile context and delivers user steering after waking wait', { timeout: 5000 }, async (t) => {
+test('pi wakes on worker messages, accepts steering, and ignores worker events after shutdown', { timeout: 5000 }, async (t) => {
+  const server = await createServer(t);
   const cwd = await mkdtemp(join(tmpdir(), 'meanwhile-pi-'));
   try {
     await writeFile(join(cwd, 'AGENTS.md'), 'SECRET_PROJECT_INSTRUCTIONS');
@@ -17,12 +19,12 @@ test('pi isolates Meanwhile context and delivers user steering after waking wait
     const loader = new DefaultResourceLoader({
       cwd, agentDir: cwd, settingsManager, noExtensions: true, noSkills: true,
       noPromptTemplates: true, noContextFiles: true, systemPrompt,
-      extensionFactories: [meanwhileExtension(cwd)],
+      extensionFactories: [meanwhileExtension(cwd, onEvent => new Codex(cwd, onEvent, server.url))],
     });
     await loader.reload();
     initTheme('dark', false);
     const tools = loader.getExtensions().extensions.flatMap(extension => [...extension.tools.values()]);
-    assert.equal(tools.length, 3);
+    assert.equal(tools.length, 2);
     for (const { definition } of tools) {
       const row = new ToolExecutionComponent(definition.name, 'call-1', { session_id: 'private-id' },
         {}, definition, { requestRender() {} } as TUI, cwd);
@@ -49,26 +51,28 @@ test('pi isolates Meanwhile context and delivers user steering after waking wait
     const { session } = await createAgentSession({
       cwd, agentDir: cwd, settingsManager, resourceLoader: loader, modelRuntime, model,
       sessionManager: SessionManager.inMemory(cwd),
-      tools: ['create_codex_session', 'send_to_codex_session', 'wait'],
+      tools: ['create_codex_session', 'send_to_codex_session'],
     });
     try {
-      assert.deepEqual(session.getActiveToolNames().sort(), ['create_codex_session', 'send_to_codex_session', 'wait']);
+      assert.deepEqual(session.getActiveToolNames().sort(), ['create_codex_session', 'send_to_codex_session']);
       assert.ok(!session.systemPrompt.includes('SECRET_PROJECT_INSTRUCTIONS'));
       await session.bindExtensions({});
-      let started!: () => void;
-      const waiting = new Promise<void>((resolve) => { started = resolve; });
-      t.mock.method(Codex.prototype, 'wait', function (this: Codex, signal?: AbortSignal) {
-        started();
-        return this.inbox.wait(signal);
-      });
       let calls = 0;
       let finalContext = '';
+      let release: (() => void) | undefined;
+      let entered!: () => void;
+      const streaming = new Promise<void>((resolve) => { entered = resolve; });
       session.agent.streamFunction = async (_model, context) => {
         finalContext = JSON.stringify(context);
         const first = ++calls === 1;
+        if (calls === 4) {
+          entered();
+          await new Promise<void>((resolve) => { release = resolve; });
+        }
         const message: AssistantMessage = {
-          role: 'assistant', content: first ? [{ type: 'toolCall', id: 'w1', name: 'wait', arguments: {} }]
-            : [{ type: 'text', text: 'Got steering' }],
+          role: 'assistant', content: first
+            ? [{ type: 'toolCall', id: 'c1', name: 'create_codex_session', arguments: {} }]
+            : [{ type: 'text', text: 'Update for the user' }],
           api: model.api, provider: model.provider, model: model.id,
           usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
             cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
@@ -78,16 +82,36 @@ test('pi isolates Meanwhile context and delivers user steering after waking wait
         stream.push({ type: 'done', reason: first ? 'toolUse' : 'stop', message });
         return stream;
       };
-      const run = session.prompt('Wait for the worker');
-      await waiting;
+      await session.prompt('Create a worker');
+      await session.prompt('An unrelated question');
+      assert.equal(calls, 3);
+      server.notify('item/completed', { threadId: 's1', item: { type: 'agentMessage', text: 'First report', phase: 'commentary' } });
+      await streaming;
       await session.prompt('Change of plan', { streamingBehavior: 'steer' });
-      await run;
-      assert.equal(calls, 2);
+      server.notify('item/completed', { threadId: 's1', item: { type: 'agentMessage', text: 'Final report', phase: 'final_answer' } });
+      await server.flush();
+      const settled = new Promise<void>((resolve) => {
+        const unsubscribe = session.subscribe((event) => {
+          if (event.type === 'agent_settled') { unsubscribe(); resolve(); }
+        });
+      });
+      release!();
+      await settled;
       assert.ok(finalContext.includes('Change of plan'));
+      assert.ok(finalContext.includes('Final report'));
       assert.ok(!finalContext.includes('SECRET_PROJECT_INSTRUCTIONS'));
-      const messages = JSON.parse(finalContext).messages;
-      assert.equal(messages.at(-2).role, 'toolResult');
-      assert.equal(messages.at(-1).role, 'user');
+      const custom = session.messages.filter(message => message.role === 'custom');
+      assert.equal(custom.length, 2);
+      assert.ok(custom.every(message => message.role === 'custom' && !message.display));
+      const messages = JSON.parse(finalContext).messages as Array<{ role: string; content: unknown }>;
+      assert.equal(messages.find(message => JSON.stringify(message.content).includes('Final report'))?.role, 'user');
+      const count = calls;
+      server.notify('item/completed', { threadId: 's1', item: { type: 'agentMessage', text: 'Late report' } });
+      await session.extensionRunner.emit({ type: 'session_shutdown', reason: 'new' });
+      await new Promise(resolve => setImmediate(resolve));
+      assert.ok(!JSON.stringify(session.messages).includes('Late report'));
+      assert.equal(calls, count);
+
     } finally { session.dispose(); }
   } finally { await rm(cwd, { recursive: true, force: true }); }
 });

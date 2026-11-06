@@ -24,21 +24,20 @@ architecture, then compare their answers.” Launch Meanwhile from that reposito
 
 ## How it works
 
-Meanwhile has three tools:
+Meanwhile has two tools:
 
 - `create_codex_session`: create a Codex session in the launch directory.
 - `send_to_codex_session`: start a turn or steer an active turn; return on acceptance.
-- `wait`: receive queued agent messages, completion events and errors, or wait for one.
 
 Tool calls and successful results are hidden in the terminal chat, including
 expanded view. Errors remain visible. The model and saved transcript still receive
 the complete tool results.
 
-Agent events include a session ID and arrive as tool results. User messages use
-pi's native input and steering. Typing during `wait` wakes it; Escape cancels
-waiting without interrupting Codex. Meanwhile can explain what it did before waiting,
-or finish its turn while agents are still working. Events received while Meanwhile
-is idle stay queued until the next `wait`; they do not wake the model automatically.
+Agent messages and errors arrive as hidden JSON custom messages through pi. They
+steer Meanwhile during a run or start a new run when it is idle. User messages
+use pi's native input and steering. Meanwhile can discuss another task while
+workers run and report their results without waiting for another user message.
+Escape interrupts Meanwhile's current run, not the Codex workers.
 
 The model has no file or shell tools. Project instructions, skills, MCP and other
 extensions are not automatically loaded into Meanwhile. Codex workers use their

@@ -1,87 +1,60 @@
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
 import { test } from 'node:test';
-import { WebSocketServer, type WebSocket } from 'ws';
 import { Codex, type CodexEvent } from '../src/codex.js';
+import { createServer } from './server.js';
 
-interface ClientMessage {
-  id?: number;
-  method?: string;
-  params?: { sandbox?: string; threadId?: string; expectedTurnId?: string };
-  error?: { code: number };
-}
-
-test('routes asynchronous replies, steers active turns, and exposes unsupported requests', async (t) => {
-  const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
-  await once(server, 'listening');
-  const address = server.address();
-  assert.ok(address && typeof address === 'object');
-  const codex = new Codex('/workspace', `ws://127.0.0.1:${address.port}`);
-  t.after(async () => {
-    await codex.close();
-    for (const client of server.clients) {
-      client.terminate();
-    }
-    await new Promise<void>(resolve => server.close(() => { resolve(); }));
-  });
-  let socket: WebSocket;
-  let count = 0;
-  const requests: ClientMessage[] = [];
-  const replies: ClientMessage[] = [];
-  const notify = (method: string, params: unknown) => socket.send(JSON.stringify({ method, params }));
-  server.on('connection', (ws) => {
-    socket = ws;
-    ws.on('message', (data) => {
-      const message = JSON.parse(data.toString()) as ClientMessage;
-      if (!message.method) { replies.push(message); return; }
-      requests.push(message);
-      if (message.id === undefined) return;
-      let result = {};
-      if (message.method === 'thread/start') {
-        assert.equal(Object.hasOwn(message.params ?? {}, 'sandbox'), false);
-        result = { thread: { id: `s${++count}` } };
-      }
-      if (message.method === 'turn/start') {
-        notify('turn/started', { threadId: message.params?.threadId, turn: { id: 't1' } });
-        result = { turn: { id: 't1' } };
-      }
-      ws.send(JSON.stringify({ id: message.id, result }));
-    });
-  });
+test('delivers messages, tracks turns, and reports failures without duplicate completion', { timeout: 5000 }, async (t) => {
+  const server = await createServer(t);
+  const events: CodexEvent[] = [];
+  let disconnected!: () => void;
+  const disconnect = new Promise<void>((resolve) => { disconnected = resolve; });
+  const codex = new Codex('/workspace', (event) => {
+    events.push(event);
+    if (event.message.includes('disconnected')) disconnected();
+  }, server.url);
+  t.after(() => codex.close());
   const first = await codex.create();
   const second = await codex.create();
+  assert.equal(Object.hasOwn(server.requests.find(r => r.method === 'thread/start')!.params!, 'sandbox'), false);
   await codex.send(first, 'start');
   await codex.send(second, 'start');
   await codex.send(first, 'change direction');
-  assert.equal(requests.at(-1)?.method, 'turn/steer');
-  assert.equal(requests.at(-1)?.params?.expectedTurnId, 't1');
-  const waiting = codex.wait();
-  notify('item/completed', { threadId: second, item: { type: 'agentMessage', text: 'second first', phase: 'final_answer' } });
-  assert.equal((await waiting)[0].session_id, second);
-  notify('item/completed', { threadId: first, item: { type: 'agentMessage', text: 'first later' } });
-  assert.equal((await codex.wait())[0].session_id, first);
-  const unsupported = codex.wait();
-  socket!.send(JSON.stringify({ id: 99, method: 'item/tool/requestUserInput', params: { threadId: first, questions: [] } }));
-  assert.equal((await unsupported)[0].type, 'unsupported_request');
-  await codex.send(first, 'continue'); // Also acts as a socket barrier for the rejection response.
-  assert.equal(replies[0].error?.code, -32601);
-  notify('turn/completed', { threadId: first, turn: { id: 't1', status: 'completed' } });
-  assert.equal((await codex.wait())[0].type, 'turn_completed');
+  assert.equal(server.requests.at(-1)?.method, 'turn/steer');
+  assert.equal(server.requests.at(-1)?.params?.expectedTurnId, 't1');
+  server.notify('item/completed', { threadId: second, item: { type: 'agentMessage', text: 'second first', phase: 'commentary' } });
+  server.notify('item/completed', { threadId: first, item: { type: 'agentMessage', text: 'first done', phase: 'final_answer' } });
+  server.notify('item/completed', { threadId: 'unowned', item: { type: 'agentMessage', text: 'ignore' } });
+  server.notify('item/completed', { threadId: first, item: { type: 'commandExecution', output: 'ignore' } });
+  server.notify('turn/completed', { threadId: first, turn: { id: 't1', status: 'completed' } });
+  await server.flush();
+  assert.deepEqual(events, [
+    { type: 'codex_message', session_id: second, message: 'second first', phase: 'commentary' },
+    { type: 'codex_message', session_id: first, message: 'first done', phase: 'final_answer' },
+  ]);
   await codex.send(first, 'new task');
-  assert.equal(requests.at(-1)?.method, 'turn/start');
-  await assert.rejects(codex.send("other user's session", 'hello'), /Unknown session/);
-  const disconnected = new Promise<void>((resolve) => {
-    const push = codex.inbox.push.bind(codex.inbox);
-    t.mock.method(codex.inbox, 'push', (event: CodexEvent) => {
-      push(event);
-      if (event.type === 'disconnected') resolve();
-    });
-  });
-  notify('item/completed', { threadId: second, item: { type: 'agentMessage', text: 'saved before disconnect' } });
-  socket!.close();
-  await disconnected;
-  const saved = await codex.wait();
-  assert.equal(saved[0].text, 'saved before disconnect');
-  assert.equal(saved[1].type, 'disconnected');
-  await assert.rejects(codex.wait(), /disconnected/);
+  assert.equal(server.requests.at(-1)?.method, 'turn/start');
+  server.notify('turn/completed', { threadId: first, turn: { id: 't3', status: 'completed' } });
+  server.notify('turn/completed', { threadId: second, turn: { id: 't2', status: 'failed', error: { message: 'Worker failed' } } });
+  server.notify('item/tool/requestUserInput', { threadId: first, questions: [] }, 99);
+  await server.flush();
+  assert.equal(events.length, 5);
+  assert.match(events[2].message, /without a final answer/);
+  assert.equal(events[3].message, 'Worker failed');
+  assert.match(events[4].message, /Request rejected/);
+  assert.equal(server.replies[0].error?.code, -32601);
+  await assert.rejects(codex.send('unknown', 'hello'), /Unknown session/);
+  server.disconnect();
+  await disconnect;
+  await assert.rejects(codex.send(first, 'hello'), /closed/);
+});
+
+test('closed clients ignore late events and cannot reconnect', async (t) => {
+  const server = await createServer(t);
+  const events: CodexEvent[] = [];
+  const codex = new Codex('/workspace', event => events.push(event), server.url);
+  const id = await codex.create();
+  server.notify('item/completed', { threadId: id, item: { type: 'agentMessage', text: 'late' } });
+  await codex.close();
+  assert.deepEqual(events, []);
+  await assert.rejects(codex.create(), /closed/);
 });
