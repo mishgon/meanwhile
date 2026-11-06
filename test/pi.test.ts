@@ -56,6 +56,8 @@ test('pi wakes on worker messages, accepts steering, and ignores worker events a
     try {
       assert.deepEqual(session.getActiveToolNames().sort(), ['answer_codex_questions', 'create_codex_session', 'send_to_codex_session']);
       assert.ok(!session.systemPrompt.includes('SECRET_PROJECT_INSTRUCTIONS'));
+      assert.ok(session.systemPrompt.startsWith(systemPrompt));
+      assert.ok(!session.systemPrompt.includes('You are a coding assistant'));
       await session.bindExtensions({});
       let calls = 0;
       let answered = false;
