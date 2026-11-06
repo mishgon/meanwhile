@@ -17,12 +17,17 @@ meanwhile
 ```
 
 In Meanwhile, use `/login` and select OpenAI → Sign in with ChatGPT to use your
-ChatGPT subscription. Meanwhile defaults to `openai/gpt-6.1-terra` with low
-reasoning. Override these defaults with pi flags, for example
+ChatGPT subscription. Meanwhile uses pi's saved model and reasoning settings.
+Choose a model with `/model`; press `Ctrl+S` in the picker to save it as the default
+for new sessions. Override the saved choice with pi flags, for example
 `meanwhile --model gpt-6.1-sol --thinking high`, or use `--provider` and `--model`
 together for another provider. The coordinator tool and context restrictions
 remain enforced. pi settings, credentials and conversations live in `~/.meanwhile`
 (override with `PI_CODING_AGENT_DIR`). Codex keeps its own credentials.
+
+On first launch, Meanwhile sets `quietStartup` to `"header"` unless it is already
+configured, hiding the loaded-resource listing. Use `--verbose` to inspect it.
+The header uses pi's theme styles; the default `system` theme follows the terminal palette.
 
 For example: “Ask two agents to independently explain this repository's
 architecture, then compare their answers.” Launch Meanwhile from that repository.

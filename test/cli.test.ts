@@ -12,7 +12,8 @@ function getState(args: string[] = [], settings = {}) {
     const child = spawnSync(process.execPath, [
       '--import', 'tsx', 'src/cli.ts', '--mode', 'rpc', '--no-session', '--offline', ...args,
     ], {
-      env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, OPENAI_API_KEY: '' },
+      env: { ...process.env, PI_CODING_AGENT_DIR: agentDir,
+        OPENAI_API_KEY: 'test-only', ANTHROPIC_API_KEY: 'test-only' },
       input: '{"id":"state","type":"get_state"}\n',
       encoding: 'utf8', timeout: 15_000,
     });
@@ -27,10 +28,12 @@ function getState(args: string[] = [], settings = {}) {
   }
 }
 
-test('CLI selects the current ChatGPT provider without credentials', () => {
-  const state = getState();
-  assert.equal(state.model.provider, 'openai');
-  assert.equal(state.model.id, 'gpt-6.1-terra');
+test('CLI respects the saved model instead of forcing Terra', () => {
+  const state = getState([], {
+    defaultProvider: 'anthropic', defaultModel: 'claude-sonnet-4-6',
+  });
+  assert.equal(state.model.provider, 'anthropic');
+  assert.equal(state.model.id, 'claude-sonnet-4-6');
   assert.equal(state.thinkingLevel, 'medium');
 });
 
@@ -49,6 +52,7 @@ test('CLI accepts a different provider', () => {
 
 test('CLI respects per-model thinking defaults and explicit overrides', () => {
   const settings = {
+    defaultProvider: 'openai', defaultModel: 'gpt-6.1-terra',
     defaultThinkingLevel: 'high',
     modelThinkingLevels: { 'openai/gpt-6.1-terra': 'off' },
   };
