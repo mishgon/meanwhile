@@ -1,5 +1,5 @@
 import type { ExtensionFactory, ToolRenderers } from '@earendil-works/pi-coding-agent';
-import { Text } from '@earendil-works/pi-tui';
+import { Text, truncateToWidth } from '@earendil-works/pi-tui';
 import { Type } from 'typebox';
 import { Codex, type CodexEvent } from './codex.js';
 
@@ -56,7 +56,19 @@ export function meanwhileExtension(
 ): ExtensionFactory {
   return (pi) => {
     let codex: Codex;
-    pi.on('session_start', () => {
+    pi.on('session_start', (_event, ctx) => {
+      if (ctx.mode === 'tui') {
+        ctx.ui.setTitle('Meanwhile');
+        ctx.ui.setHeader((_tui, theme) => new Text(theme.bold('Meanwhile'), 1, 0));
+        ctx.ui.setFooter((_tui, theme) => ({
+          render(width) {
+            const model = ctx.model?.id ?? 'No model selected';
+            const thinking = pi.getThinkingLevel();
+            return [truncateToWidth(theme.fg('dim', ` ${model} · ${thinking}`), width)];
+          },
+          invalidate() {},
+        }));
+      }
       codex = createCodex((event) => {
         pi.sendMessage({ customType: event.type, content: JSON.stringify(event), display: false },
           { triggerTurn: true, deliverAs: 'steer' });
