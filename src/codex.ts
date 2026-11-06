@@ -76,13 +76,9 @@ export class Codex {
   async send(sessionId: string, message: string): Promise<void> {
     if (!this.sessions.has(sessionId)) throw new Error('Unknown session in this Meanwhile process');
     const rpc = await this.connect();
-    const active = this.sessions.get(sessionId)!.turnId;
-    const params = { threadId: sessionId, input: [{ type: 'text', text: message, text_elements: [] }] };
-    if (active) {
-      await rpc.request('turn/steer', { ...params, expectedTurnId: active });
-    } else {
-      await rpc.request('turn/start', params);
-    }
+    await rpc.request('turn/start', {
+      threadId: sessionId, input: [{ type: 'text', text: message, text_elements: [] }],
+    });
   }
 
   async answer(sessionId: string, requestId: string | number, answers: CodexAnswers): Promise<void> {

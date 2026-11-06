@@ -25,9 +25,11 @@ export async function createServer(t: TestContext) {
   let socket: WebSocket;
   let count = 0;
   let turn = 0;
+  const activeTurns = new Map<string, string>();
   const requests: ClientMessage[] = [];
   const replies: ClientMessage[] = [];
   function notify(method: string, params: unknown, id?: string | number) {
+    if (method === 'turn/completed') activeTurns.delete((params as { threadId: string }).threadId);
     socket.send(JSON.stringify({ method, params, id }));
   }
   server.on('connection', (ws) => {
@@ -40,8 +42,13 @@ export async function createServer(t: TestContext) {
       let result = {};
       if (message.method === 'thread/start') result = { thread: { id: `s${++count}` } };
       if (message.method === 'turn/start') {
-        const id = `t${++turn}`;
-        notify('turn/started', { threadId: message.params?.threadId, turn: { id } });
+        const threadId = message.params!.threadId!;
+        let id = activeTurns.get(threadId);
+        if (!id) {
+          id = `t${++turn}`;
+          activeTurns.set(threadId, id);
+          notify('turn/started', { threadId, turn: { id } });
+        }
         result = { turn: { id } };
       }
       ws.send(JSON.stringify({ id: message.id, result }));
