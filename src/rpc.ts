@@ -11,9 +11,12 @@ export interface ServerMessage {
 const REQUEST_ID = Type.Union([Type.String(), Type.Number()]);
 const RPC_ENVELOPE = Type.Union([
   Type.Object({ method: Type.String(), id: Type.Optional(REQUEST_ID),
-    params: Type.Optional(Type.Record(Type.String(), Type.Unknown())) }),
-  Type.Object({ id: Type.Number(), result: Type.Unknown() }),
-  Type.Object({ id: Type.Number(), error: Type.Object({ message: Type.String() }) }),
+    params: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+    result: Type.Optional(Type.Never()), error: Type.Optional(Type.Never()) }),
+  Type.Object({ id: Type.Number(), result: Type.Unknown(),
+    method: Type.Optional(Type.Never()), error: Type.Optional(Type.Never()) }),
+  Type.Object({ id: Type.Number(), error: Type.Object({ message: Type.String() }),
+    method: Type.Optional(Type.Never()), result: Type.Optional(Type.Never()) }),
 ]);
 
 export class Rpc {
@@ -36,7 +39,7 @@ export class Rpc {
         this.fail(new Error(`Invalid Codex RPC envelope: ${String(error)}`));
         return;
       }
-      if ('method' in message) {
+      if (typeof message.method === 'string') {
         try {
           const handled = this.onMessage(message);
           if (message.id !== undefined && !handled) {
@@ -51,7 +54,7 @@ export class Rpc {
         const pending = this.pending.get(message.id);
         if (!pending) return;
         this.pending.delete(message.id);
-        if ('error' in message) pending.reject(new Error(message.error.message));
+        if (message.error !== undefined) pending.reject(new Error(message.error.message));
         else pending.resolve(message.result);
       }
     });

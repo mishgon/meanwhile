@@ -50,3 +50,18 @@ test('a handler failure is not mislabeled as invalid JSON', async (t) => {
   server.notify('test/event', {});
   assert.match((await failure).message, /Failed to handle Codex test\/event: Error: Handler bug/);
 });
+
+test('contradictory responses reject pending calls instead of escaping the listener', async (t) => {
+  const server = await createServer(t);
+  const failures: Error[] = [];
+  const rpc = await Rpc.connect(server.url, () => false, error => failures.push(error));
+  t.after(() => rpc.close());
+  server.ignoredMethods.add('held');
+  const pending = assert.rejects(rpc.request('held', {}), /Invalid Codex RPC envelope/);
+  await server.flush();
+  const id = server.requests.find(request => request.method === 'held')!.id;
+  server.sendRaw(JSON.stringify({ id, result: {}, error: null }));
+  await pending;
+  assert.equal(failures.length, 1);
+  await assert.rejects(rpc.request('healthy', {}), /closed/);
+});
