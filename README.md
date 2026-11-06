@@ -1,7 +1,9 @@
 # Meanwhile
 
 A terminal co-user for managing Codex sessions through one conversation.
-Built on pi's UI and agent loop. Worker sessions use Codex's configured sandbox.
+Built on pi's UI and agent loop. Worker sessions inherit Codex's configured sandbox and approval policy.
+If Codex requests permission from Meanwhile, the request is rejected: interactive
+approvals are not implemented yet.
 
 ## Run
 

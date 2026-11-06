@@ -65,9 +65,7 @@ export class Codex {
 
   async create(): Promise<string> {
     const rpc = await this.connect();
-    const result = await rpc.request('thread/start', {
-      cwd: this.cwd, approvalPolicy: 'on-request', approvalsReviewer: 'user',
-    });
+    const result = await rpc.request('thread/start', { cwd: this.cwd });
     const { thread: { id } } = result as { thread: { id: string } };
     this.sessions.set(id, { turnId: null, hasFinalAnswer: false });
     return id;
