@@ -21,15 +21,15 @@ export class Rpc {
 
   private constructor(
     private readonly socket: WebSocket,
-    private readonly onMessage: (message: ServerMessage) => void,
+    private readonly onMessage: (message: ServerMessage) => boolean,
     private readonly onDisconnect: (error: Error) => void,
   ) {
     socket.on('message', (data) => {
       try {
         const message = JSON.parse(data.toString()) as RpcEnvelope;
         if (typeof message.method === 'string') {
-          this.onMessage({ id: message.id, method: message.method, params: message.params });
-          if (message.id !== undefined) {
+          const handled = this.onMessage({ id: message.id, method: message.method, params: message.params });
+          if (message.id !== undefined && !handled) {
             this.socket.send(JSON.stringify({ id: message.id, error: {
               code: -32601, message: 'Meanwhile MVP does not support this request; no permission granted',
             } }));
@@ -56,7 +56,7 @@ export class Rpc {
 
   static async connect(
     url: string,
-    onMessage: (message: ServerMessage) => void,
+    onMessage: (message: ServerMessage) => boolean,
     onDisconnect: (error: Error) => void,
   ): Promise<Rpc> {
     const socket = new WebSocket(url, { handshakeTimeout: 10_000 });
@@ -90,6 +90,16 @@ export class Rpc {
       });
       this.socket.send(JSON.stringify({ id, method, params }), (error) => {
         if (error) this.fail(error);
+      });
+    });
+  }
+
+  async respond(id: string | number, result: unknown): Promise<void> {
+    if (this.closed) throw new Error('Codex connection is closed');
+    await new Promise<void>((resolve, reject) => {
+      this.socket.send(JSON.stringify({ id, result }), (error) => {
+        if (error) { this.fail(error); reject(error); }
+        else resolve();
       });
     });
   }

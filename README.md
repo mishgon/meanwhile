@@ -24,10 +24,11 @@ architecture, then compare their answers.” Launch Meanwhile from that reposito
 
 ## How it works
 
-Meanwhile has two tools:
+Meanwhile has three tools:
 
 - `create_codex_session`: create a Codex session in the launch directory.
 - `send_to_codex_session`: start a turn or steer an active turn; return on acceptance.
+- `answer_codex_questions`: answer all questions in one pending Codex request.
 
 Tool calls and successful results are hidden in the terminal chat, including
 expanded view. Errors remain visible. The model and saved transcript still receive
@@ -46,7 +47,9 @@ normal project context. Native pi commands remain available to the user.
 Meanwhile connects to Codex's local daemon over a Unix WebSocket. It starts the daemon
 if needed and only disconnects on exit. This MVP does not reconnect or restore
 its session registry: resuming a pi conversation does not restore its workers.
-Create new sessions after restarting. Structured questions and permission requests
+Create new sessions after restarting. Clarification questions are delivered to
+Meanwhile, which can answer them or ask the user for a decision. Replies are sent
+once; the protocol does not acknowledge their acceptance. Permission requests
 are rejected and reported; granting permissions and interrupting workers are not
 implemented yet. macOS/Linux only.
 

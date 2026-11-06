@@ -2,11 +2,28 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Rpc, type ServerMessage } from './rpc.js';
 
+interface CodexQuestion {
+  id: string;
+  header: string;
+  question: string;
+  isOther: boolean;
+  isSecret: boolean;
+  options: Array<{ label: string; description: string }> | null;
+}
+
+export type CodexAnswers = Record<string, { answers: string[] }>;
+
 export type CodexEvent = {
   type: 'codex_message';
   session_id: string;
   message: string;
   phase: 'commentary' | 'final_answer' | null;
+} | {
+  type: 'codex_questions';
+  session_id: string;
+  request_id: string | number;
+  questions: CodexQuestion[];
+  isBlocking: boolean;
 } | {
   type: 'codex_error';
   session_id?: string;
@@ -15,6 +32,7 @@ export type CodexEvent = {
 
 export class Codex {
   private readonly sessions = new Map<string, { turnId: string | null; hasFinalAnswer: boolean }>();
+  private readonly questions = new Map<string | number, { sessionId: string; questions: CodexQuestion[] }>();
   private connection?: Promise<Rpc>;
   private closed = false;
 
@@ -39,6 +57,7 @@ export class Codex {
         url = `ws+unix://${info.socketPath}:/`;
       }
       return Rpc.connect(url, (message) => this.receive(message), (error) => {
+        this.questions.clear();
         if (!this.closed) this.onEvent({ type: 'codex_error', message: error.message });
       });
     })();
@@ -66,30 +85,57 @@ export class Codex {
     }
   }
 
+  async answer(sessionId: string, requestId: string | number, answers: CodexAnswers): Promise<void> {
+    const rpc = await this.connect();
+    const request = this.questions.get(requestId);
+    if (!request || request.sessionId !== sessionId) {
+      throw new Error('Unknown or resolved question request in this session');
+    }
+    if (Object.keys(answers).length !== request.questions.length ||
+        request.questions.some(question => !Object.hasOwn(answers, question.id) ||
+          answers[question.id].answers.length === 0)) {
+      throw new Error('Provide answers to every question in this request, using its question IDs');
+    }
+    // Responses have no acknowledgement; a failed write must not trigger a duplicate reply.
+    this.questions.delete(requestId);
+    await rpc.respond(requestId, { answers });
+  }
+
   async close(): Promise<void> {
     this.closed = true;
+    this.questions.clear();
     if (this.connection) (await this.connection.catch(() => undefined))?.close();
   }
 
-  private receive({ method, params = {}, id }: ServerMessage): void {
-    if (this.closed) return;
+  private receive({ method, params = {}, id }: ServerMessage): boolean {
+    if (this.closed) return false;
     const sessionId = params.threadId as string | undefined;
     const session = sessionId === undefined ? undefined : this.sessions.get(sessionId);
     if (id !== undefined && sessionId === undefined) {
       this.onEvent({ type: 'codex_error', message: `Unsupported Codex request rejected: ${method}` });
-      return;
+      return false;
     }
-    if (!session || sessionId === undefined) return;
+    if (!session || sessionId === undefined) return false;
     const error = (message: string) => this.onEvent({ type: 'codex_error', session_id: sessionId, message });
     if (id !== undefined) {
-      error(`Request rejected (${method}): structured questions and permissions are not supported yet.`);
+      if (method === 'item/tool/requestUserInput') {
+        const questions = params.questions as CodexQuestion[];
+        this.questions.set(id, { sessionId, questions });
+        this.onEvent({ type: 'codex_questions', session_id: sessionId, request_id: id,
+          questions, isBlocking: params.isBlocking === true });
+        return true;
+      }
+      error(`Unsupported Codex request rejected (${method}); no permission granted.`);
+    } else if (method === 'serverRequest/resolved') {
+      const requestId = params.requestId as string | number;
+      if (this.questions.get(requestId)?.sessionId === sessionId) this.questions.delete(requestId);
     } else if (method === 'turn/started') {
       const turn = params.turn as { id: string };
       session.turnId = turn.id;
       session.hasFinalAnswer = false;
     } else if (method === 'turn/completed') {
       const turn = params.turn as { id: string; status: string; error?: { message: string } | null };
-      if (session.turnId !== turn.id) return;
+      if (session.turnId !== turn.id) return false;
       session.turnId = null;
       if (turn.status !== 'completed' || !session.hasFinalAnswer) {
         error(turn.error?.message ?? `Codex turn ${turn.status} without a final answer.`);
@@ -105,5 +151,6 @@ export class Codex {
       const failure = params.error as { message: string };
       error(`${failure.message}${params.willRetry ? ' Codex will retry.' : ''}`);
     }
+    return false;
   }
 }
