@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-function getState(args: string[] = []) {
+function getState(args: string[] = [], settings = {}) {
   const agentDir = mkdtempSync(join(tmpdir(), 'meanwhile-cli-'));
   try {
+    writeFileSync(join(agentDir, 'settings.json'), JSON.stringify(settings));
     const child = spawnSync(process.execPath, [
       '--import', 'tsx', 'src/cli.ts', '--mode', 'rpc', '--no-session', '--offline', ...args,
     ], {
@@ -30,7 +31,7 @@ test('CLI selects the current ChatGPT provider without credentials', () => {
   const state = getState();
   assert.equal(state.model.provider, 'openai');
   assert.equal(state.model.id, 'gpt-6.1-terra');
-  assert.equal(state.thinkingLevel, 'low');
+  assert.equal(state.thinkingLevel, 'medium');
 });
 
 test('CLI accepts explicit model and reasoning settings before the end-of-options marker', () => {
@@ -44,4 +45,13 @@ test('CLI accepts a different provider', () => {
   const state = getState(['--provider', 'anthropic', '--model', 'claude-sonnet-4-6']);
   assert.equal(state.model.provider, 'anthropic');
   assert.equal(state.model.id, 'claude-sonnet-4-6');
+});
+
+test('CLI respects per-model thinking defaults and explicit overrides', () => {
+  const settings = {
+    defaultThinkingLevel: 'high',
+    modelThinkingLevels: { 'openai/gpt-6.1-terra': 'off' },
+  };
+  assert.equal(getState([], settings).thinkingLevel, 'off');
+  assert.equal(getState(['--thinking', 'low'], settings).thinkingLevel, 'low');
 });
