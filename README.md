@@ -1,6 +1,6 @@
 # Meanwhile
 
-A terminal co-user for managing Codex sessions through one conversation.
+A co-user for managing Codex sessions through one conversation.
 Built on pi's UI and agent loop. Worker sessions inherit Codex's configured sandbox and approval policy.
 If Codex requests permission from Meanwhile, the request is rejected: interactive
 approvals are not implemented yet.
@@ -26,6 +26,44 @@ remain enforced. pi settings, credentials and conversations live in `~/.meanwhil
 
 For example: “Ask two agents to independently explain this repository's
 architecture, then compare their answers.” Launch Meanwhile from that repository.
+
+## Telegram
+
+Create a bot with [@BotFather](https://t.me/BotFather). Set these values in the
+launch directory's `.env` or environment; never commit the token:
+
+```dotenv
+TELEGRAM_BOT_TOKEN=your-bot-token
+TELEGRAM_USER_ID=your-numeric-telegram-user-id
+```
+
+Use your numeric user ID, not your username. Only that user's private chat is
+accepted; groups and other users are ignored. Run one bot process at a time:
+
+```sh
+npm ci
+npm run telegram
+```
+
+After building and `npm link`, `meanwhile-telegram` also works. Open your bot in
+Telegram and press Start. Send text normally; additional messages steer an active
+response. `/stop` interrupts Meanwhile, not its Codex workers. Intermediate replies
+and later worker summaries arrive automatically. Tool calls and raw worker events
+are not sent to Telegram. Responses are plain text, split to fit Telegram's limits;
+attachments and message edits are not supported yet.
+
+Telegram uses the same `~/.meanwhile` model configuration and credentials as the
+terminal version, including custom LMRouter models and their sampling parameters.
+Configure these through the terminal version first. The Telegram launcher loads
+`.env` before opening pi. A dedicated conversation is continued automatically under
+`~/.meanwhile/telegram/<bot-id>/<user-id>/sessions`, separate from terminal sessions.
+Launch from the intended Codex working directory.
+
+This first adapter does not add durable message queues: queued steering or outgoing
+messages can be lost on a crash; a failed delivery is logged and not automatically
+replayed. Completed conversation history persists through pi, but Codex workers
+are not restored after restart. Keep the process running to receive their results.
+Ctrl+C stops polling and closes the pi session; it does not stop Codex workers.
 
 ## How it works
 
@@ -72,6 +110,6 @@ is required. CI runs the same checks. `npm start` runs the TypeScript source.
 ## Direction
 
 The pi prototype is restored without the custom terminal editor or header.
-Telegram will be added through the pi SDK, retaining the same tools and model loop.
+Telegram uses the pi SDK, retaining the same tools and model loop.
 See [architecture](docs/architecture.md). The [selected logo](design/logo/SELECTION.md)
 and original artwork are preserved.
