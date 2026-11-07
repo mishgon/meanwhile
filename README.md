@@ -38,6 +38,15 @@ architecture, then compare their answers.” Launch Meanwhile from that reposito
 the existing pi application. Set `LMROUTER_API_KEY` in the environment or the launch
 directory's `.env`. The default model is Qwen3.8 27B with reasoning off.
 Use `npm run start:dsh -- --no-open` to print the local URL without opening a browser.
+The server binds only to `127.0.0.1:3080`. Use `--port 0` for a free port, or
+`--port NUMBER` to choose one. Keep the printed token URL private. For a headless
+machine, use `--no-open` and SSH port forwarding to reach the local server.
+
+Closing or reloading the browser leaves the server and its workers running.
+Stop the server with Ctrl+C in the terminal that launched it. This disconnects
+Meanwhile from Codex; it does not cancel work already running in Codex.
+The native connection indicator reports browser disconnections and reconnects
+to the same running server. After a server restart, open the newly printed URL.
 
 DSH stores its settings and conversations separately in `~/.meanwhile/dsh`
 (`DSH_HOME` overrides this path). It does not import pi history. Browser reloads
@@ -46,7 +55,9 @@ session registry, even when the saved conversation is reopened.
 
 This is a migration prototype, not the default UI. A small [dependency patch](patches/README.md)
 preserves Qwen's recommended sampling parameters for each reasoning mode.
-Product-specific GUI and lifecycle work remain pending.
+The web UI uses DSH's native chat, composer, and model selector in a minimal
+Meanwhile shell. Select the reasoning level beside the model in the composer.
+No keys or settings are copied from the pi installation.
 
 ## How it works
 
