@@ -7,7 +7,7 @@ approvals are not implemented yet.
 
 ## Run
 
-Requires Node.js 22.19+ and Codex CLI 0.166.0 with a signed-in account.
+Requires Node.js 24.9+ and Codex CLI 0.166.0 with a signed-in account.
 
 ```sh
 npm ci
@@ -31,6 +31,22 @@ The header uses pi's theme styles; the default `system` theme follows the termin
 
 For example: “Ask two agents to independently explain this repository's
 architecture, then compare their answers.” Launch Meanwhile from that repository.
+
+## Experimental web runtime
+
+`npm run start:dsh` launches the official DeepSeek Harness web interface alongside
+the existing pi application. Set `LMROUTER_API_KEY` in the environment or the launch
+directory's `.env`. The default model is Qwen3.8 27B with reasoning off.
+Use `npm run start:dsh -- --no-open` to print the local URL without opening a browser.
+
+DSH stores its settings and conversations separately in `~/.meanwhile/dsh`
+(`DSH_HOME` overrides this path). It does not import pi history. Browser reloads
+retain the server's live Codex connections; restarting the server loses the Codex
+session registry, even when the saved conversation is reopened.
+
+This is a migration prototype, not the default UI. A small [dependency patch](patches/README.md)
+preserves Qwen's recommended sampling parameters for each reasoning mode.
+Product-specific GUI and lifecycle work remain pending.
 
 ## How it works
 

@@ -1,0 +1,62 @@
+- id: preset-standard
+  disabled: true
+- id: preset-minimal
+  disabled: true
+- id: preset-cordis
+  disabled: true
+- id: preset-ptc
+  disabled: true
+- id: agent-preset-registry
+  config:
+    default: meanwhile
+- id: agent-default-model
+  config:
+    provider: lmrouter
+    model: Qwen/Qwen3.8-27B-FP8
+    reasoningEffort: off
+- id: llm-pi-ai
+  config:
+    providers:
+      lmrouter:
+        apiKeyEnv: LMROUTER_API_KEY
+        api: openai-completions
+        baseURL: https://lmrouter.2a2i.org/v1
+        compat:
+          thinkingFormat: qwen-chat-template
+        models:
+          - id: Qwen/Qwen3.8-27B-FP8
+            name: qwen3.8-27b
+            contextWindow: 131072
+            maxTokens: 16384
+            samplingParams:
+              temperature: 1
+              top_p: 0.95
+              top_k: 20
+              min_p: 0
+              presence_penalty: 0
+              repetition_penalty: 1
+            samplingParamsByThinkingLevel:
+              off:
+                temperature: 0.7
+                top_p: 0.8
+                presence_penalty: 1.5
+              low:
+                reasoning_effort: low
+              medium:
+                reasoning_effort: medium
+              xhigh:
+                reasoning_effort: xhigh
+            reasoningEfforts:
+              off:
+              low: low
+              medium: medium
+              xhigh: xhigh
+- insert:
+    - id: preset-meanwhile
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: meanwhile
+        name: Meanwhile
+        plugins: []
+    - id: meanwhile
+      name: ../dist/dsh.js
