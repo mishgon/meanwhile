@@ -49,7 +49,8 @@ After building and `npm link`, `meanwhile-telegram` also works. Open your bot in
 Telegram and press Start. Send text normally; additional messages steer an active
 response. `/stop` interrupts Meanwhile, not its Codex workers. Intermediate replies
 and later worker summaries arrive automatically. Tool calls and raw worker events
-are not sent to Telegram. Responses are plain text, split to fit Telegram's limits;
+are not sent to Telegram. Responses appear progressively as native Telegram drafts
+and are finalized as plain-text messages, split to fit Telegram's limits;
 attachments and message edits are not supported yet.
 
 Telegram uses the same `~/.meanwhile` model configuration and credentials as the
@@ -60,8 +61,9 @@ Configure these through the terminal version first. The Telegram launcher loads
 Launch from the intended Codex working directory.
 
 This first adapter does not add durable message queues: queued steering or outgoing
-messages can be lost on a crash; a failed delivery is logged and not automatically
-replayed. Completed conversation history persists through pi, but Codex workers
+messages can be lost on a crash; explicit Telegram rate limits receive bounded
+retries; ambiguous delivery failures are logged and not automatically replayed.
+Completed conversation history persists through pi, but Codex workers
 are not restored after restart. Keep the process running to receive their results.
 Ctrl+C stops polling and closes the pi session; it does not stop Codex workers.
 

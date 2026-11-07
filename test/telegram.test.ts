@@ -3,20 +3,27 @@ import {setImmediate} from 'node:timers/promises';
 import {test} from 'node:test';
 import type {AgentSession, AgentSessionEvent} from '@earendil-works/pi-coding-agent';
 import {Bot} from 'grammy';
-import {Response} from 'node-fetch';
+import {AbortError, Response} from 'node-fetch';
 import {connectTelegram} from '../src/telegram.js';
+import {createReplyStream} from '../src/telegram-stream.js';
 
 async function fixture() {
   const sent: string[] = [];
+  const drafts: string[] = [];
   const bot = new Bot('123:test', {client: {fetch: async (url, options) => {
+    if (options?.signal?.aborted) throw new AbortError('Request aborted');
     let result: unknown;
     if (String(url).endsWith('/getMe')) {
       result = {id: 123, is_bot: true, first_name: 'Meanwhile', username: 'meanwhile_test_bot'};
     } else {
-      assert.ok(String(url).endsWith('/sendMessage'));
+      assert.ok(/\/(sendMessage|sendMessageDraft)$/.test(String(url)));
       const payload = JSON.parse(String(options?.body));
       assert.equal(payload.chat_id, 42);
       assert.equal(payload.parse_mode, undefined);
+      if (String(url).endsWith('/sendMessageDraft')) {
+        drafts.push(payload.text);
+        return new Response(JSON.stringify({ok: true, result: true}));
+      }
       sent.push(payload.text);
       result = {message_id: sent.length, date: 0,
         chat: {id: 42, type: 'private', first_name: 'User'}, text: payload.text};
@@ -50,7 +57,7 @@ async function fixture() {
     usage: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
       cost: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0}},
   }});
-  return {bridge, receive, emit, sent, prompts, release, wasAborted: () => aborted,
+  return {bot, bridge, receive, emit, sent, drafts, prompts, release, wasAborted: () => aborted,
     emitRaw: (event: AgentSessionEvent) => listener(event)};
 }
 
@@ -100,5 +107,44 @@ test('Telegram splits long output without changing Unicode or interpreting Markd
     f.emit('After shutdown');
     await f.bridge.flush();
     assert.equal(f.sent.join(''), text);
+  } finally { f.release(); await f.bridge.close(); }
+});
+test('drafts appear before completion, steering remains available, final text is sent once', async () => {
+  const f = await fixture();
+  try {
+    const partial = {
+      role: 'assistant' as const, content: [{type: 'text' as const, text: 'Hello'}],
+      api: 'openai-completions' as const, provider: 'test', model: 'test', timestamp: 0,
+      stopReason: 'stop' as const,
+      usage: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+        cost: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0}},
+    };
+    f.emitRaw({type: 'message_update', message: partial,
+      assistantMessageEvent: {type: 'text_delta', contentIndex: 0, delta: 'Hello', partial}});
+    await setImmediate();
+    assert.deepEqual(f.drafts, ['Hello']);
+    assert.deepEqual(f.sent, []);
+    await f.receive('Change of plan');
+    assert.equal(f.prompts.length, 1);
+    f.emit('Hello world');
+    await f.bridge.flush();
+    assert.deepEqual(f.sent, ['Hello world']);
+    f.emit('Later worker update');
+    await f.bridge.flush();
+    assert.deepEqual(f.sent, ['Hello world', 'Later worker update']);
+  } finally { f.release(); await f.bridge.close(); }
+});
+
+test('cancelling a draft does not publish its unfinished text', async () => {
+  const f = await fixture();
+  try {
+    const reply = createReplyStream(f.bot.api, 42, 1234);
+    const sending = reply.send();
+    reply.update('Unfinished');
+    await setImmediate();
+    assert.deepEqual(f.drafts, ['Unfinished']);
+    reply.cancel();
+    await sending;
+    assert.deepEqual(f.sent, []);
   } finally { f.release(); await f.bridge.close(); }
 });
