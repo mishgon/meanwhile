@@ -1,5 +1,7 @@
 import type {AgentSession} from '@earendil-works/pi-coding-agent';
 import type {Bot} from 'grammy';
+import {autoRetry} from '@grammyjs/auto-retry';
+import {createReplyStream} from './telegram-stream.js';
 
 type ChatSession = Pick<AgentSession, 'prompt' | 'abort' | 'subscribe' | 'messages'>;
 
@@ -7,6 +9,22 @@ type ChatSession = Pick<AgentSession, 'prompt' | 'abort' | 'subscribe' | 'messag
 export function connectTelegram(bot: Bot, userId: number, session: ChatSession) {
   let outgoing = Promise.resolve();
   let closed = false;
+  let draftId = Date.now();
+  let reply: ReturnType<typeof createReplyStream> | undefined;
+  bot.api.config.use(autoRetry({maxRetryAttempts: 3, maxDelaySeconds: 10,
+    rethrowHttpErrors: true, rethrowInternalServerErrors: true}));
+  const updateReply = (text: string) => {
+    if (!text) return;
+    if (!reply) {
+      const current = createReplyStream(bot.api, userId, draftId);
+      draftId += 65536;
+      reply = current;
+      outgoing = outgoing.then(() => current.send()).catch(() => {
+        console.error('Telegram streaming stopped. The answer remains in pi session history.');
+      });
+    }
+    reply.update(text);
+  };
   const send = (text: string) => {
     outgoing = outgoing.then(async () => {
       // Stay below Telegram's limit without splitting a surrogate pair.
@@ -21,10 +39,18 @@ export function connectTelegram(bot: Bot, userId: number, session: ChatSession) 
   };
   const unsubscribe = session.subscribe(event => {
     if (closed) return;
+    if (event.type === 'message_update' && event.assistantMessageEvent.type === 'text_delta') {
+      updateReply(event.assistantMessageEvent.partial.content
+        .flatMap(part => part.type === 'text' ? [part.text] : []).join('\n'));
+    }
     if (event.type === 'message_end' && event.message.role === 'assistant') {
-      if (event.message.stopReason === 'error' || event.message.stopReason === 'aborted') return;
-      const text = event.message.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n');
-      if (text) send(text);
+      if (event.message.stopReason === 'error' || event.message.stopReason === 'aborted') {
+        reply?.cancel();
+      } else {
+        updateReply(event.message.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n'));
+        reply?.finish();
+      }
+      reply = undefined;
     }
     if (event.type === 'agent_settled') {
       const last = session.messages.at(-1);
@@ -64,6 +90,8 @@ export function connectTelegram(bot: Bot, userId: number, session: ChatSession) 
     close: async () => {
       closed = true;
       unsubscribe();
+      reply?.cancel();
+      reply = undefined;
       await outgoing;
     },
   };
