@@ -7,7 +7,7 @@
     "meanwhile": "dist/cli.js"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc && node scripts/build-dsh-client.mjs",
+    "build": "rm -rf dist && tsc && node scripts/build-dsh-client.mjs && chmod +x dist/cli.js",
     "check": "tsc -p tsconfig.check.json",
     "test": "node --import tsx --test test/*.test.ts",
     "start": "npm run build && node dist/cli.js",
