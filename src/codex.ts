@@ -76,7 +76,9 @@ export class Codex {
   }
 
   async send(sessionId: string, message: string): Promise<void> {
-    if (!this.sessions.has(sessionId)) throw new Error('Unknown session in this Meanwhile process');
+    if (!this.sessions.has(sessionId)) {
+      throw new Error('Unknown session in this conversation. Worker connections are not restored after a server restart. Create a new Codex session.');
+    }
     const rpc = await this.connect();
     await rpc.request('turn/start', {
       threadId: sessionId, input: [{ type: 'text', text: message, text_elements: [] }],
