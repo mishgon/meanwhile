@@ -7,11 +7,10 @@
     "meanwhile": "dist/cli.js"
   },
   "scripts": {
-    "build": "tsc && node scripts/build-dsh-client.mjs",
+    "build": "rm -rf dist && tsc && node scripts/build-dsh-client.mjs && chmod +x dist/cli.js",
     "check": "tsc -p tsconfig.check.json",
     "test": "node --import tsx --test test/*.test.ts",
-    "start": "node --import tsx src/cli.ts",
-    "start:dsh": "npm run build && node dist/dsh-cli.js",
+    "start": "npm run build && node dist/cli.js",
     "postinstall": "patch-package --error-on-fail"
   },
   "engines": {
@@ -29,8 +28,6 @@
     "@deepseek-ai/dsh-llm-pi-ai": "0.2.2-rc.1",
     "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.1",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.1",
-    "@earendil-works/pi-coding-agent": "1.5.0",
-    "@earendil-works/pi-tui": "1.5.0",
     "patch-package": "8.0.1",
     "react": "18.3.1",
     "typebox": "1.3.27",
@@ -39,7 +36,6 @@
   "devDependencies": {
     "@deepseek-ai/dsh-agent-loop-testkit": "0.2.2-rc.1",
     "@deepseek-ai/dsh-session": "0.2.2-rc.1",
-    "@earendil-works/pi-ai": "1.5.0",
     "@types/js-yaml": "4.0.9",
     "@types/node": "^22.0.0",
     "@types/react": "18.3.28",

@@ -1,13 +1,13 @@
 # Meanwhile
 
-A terminal co-user for managing Codex sessions through one conversation.
-Built on pi's UI and agent loop. Worker sessions inherit Codex's configured sandbox and approval policy.
-If Codex requests permission from Meanwhile, the request is rejected: interactive
-approvals are not implemented yet.
+A co-user for managing Codex agents through one conversation. Built on
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness), with a local
+web interface and Qwen3.8 27B through LMRouter.
 
 ## Run
 
 Requires Node.js 24.9+ and Codex CLI 0.166.0 with a signed-in account.
+Set `LMROUTER_API_KEY` in the environment or the launch directory's `.env`.
 
 ```sh
 npm ci
@@ -16,79 +16,67 @@ npm link
 meanwhile
 ```
 
-In Meanwhile, use `/login` and select OpenAI → Sign in with ChatGPT to use your
-ChatGPT subscription. Meanwhile uses pi's saved model and reasoning settings.
-Choose a model with `/model`; press `Ctrl+S` in the picker to save it as the default
-for new sessions. Override the saved choice with pi flags, for example
-`meanwhile --model gpt-6.1-sol --thinking high`, or use `--provider` and `--model`
-together for another provider. The coordinator tool and context restrictions
-remain enforced. pi settings, credentials and conversations live in `~/.meanwhile`
-(override with `PI_CODING_AGENT_DIR`). Codex keeps its own credentials.
+The browser opens automatically. Alternatively, run `npm start` from this repo.
+The default model is `qwen3.8-27b`, with reasoning off. Select the model and
+reasoning level in the composer. A small [dependency patch](patches/README.md)
+preserves Qwen's recommended sampling parameters for each reasoning mode.
 
-On first launch, Meanwhile sets `quietStartup` to `"header"` unless it is already
-configured, hiding the loaded-resource listing. Use `--verbose` to inspect it.
-The header uses pi's theme styles; the default `system` theme follows the terminal palette.
+Meanwhile binds only to `127.0.0.1:3080`. Use `meanwhile --port 0` for a free port,
+or `--port NUMBER` to choose one. `--no-open` prints the URL without opening a
+browser. Keep the token URL private. On a headless machine, use `--no-open` and
+SSH port forwarding to reach the local server.
+
+Closing or reloading the browser leaves the server and workers running. Ctrl+C
+in the launching terminal stops Meanwhile and disconnects it from Codex; it does
+not cancel work already running in Codex. The native connection indicator reports
+browser disconnections and reconnects to the same running server. After a server
+restart, open the newly printed URL.
 
 For example: “Ask two agents to independently explain this repository's
 architecture, then compare their answers.” Launch Meanwhile from that repository.
 
-## Experimental web runtime
-
-`npm run start:dsh` launches the official DeepSeek Harness web interface alongside
-the existing pi application. Set `LMROUTER_API_KEY` in the environment or the launch
-directory's `.env`. The default model is Qwen3.8 27B with reasoning off.
-Use `npm run start:dsh -- --no-open` to print the local URL without opening a browser.
-The server binds only to `127.0.0.1:3080`. Use `--port 0` for a free port, or
-`--port NUMBER` to choose one. Keep the printed token URL private. For a headless
-machine, use `--no-open` and SSH port forwarding to reach the local server.
-
-Closing or reloading the browser leaves the server and its workers running.
-Stop the server with Ctrl+C in the terminal that launched it. This disconnects
-Meanwhile from Codex; it does not cancel work already running in Codex.
-The native connection indicator reports browser disconnections and reconnects
-to the same running server. After a server restart, open the newly printed URL.
-
-DSH stores its settings and conversations separately in `~/.meanwhile/dsh`
-(`DSH_HOME` overrides this path). It does not import pi history. Browser reloads
-retain the server's live Codex connections; restarting the server loses the Codex
-session registry, even when the saved conversation is reopened.
-
-This is a migration prototype, not the default UI. A small [dependency patch](patches/README.md)
-preserves Qwen's recommended sampling parameters for each reasoning mode.
-The web UI uses DSH's native chat, composer, and model selector in a minimal
-Meanwhile shell. Select the reasoning level beside the model in the composer.
-No keys or settings are copied from the pi installation.
-
 ## How it works
 
-Meanwhile has three tools:
+The coordinator has three tools:
 
 - `create_codex_session`: create a Codex session in the launch directory.
-- `send_to_codex_session`: start a turn or steer an active turn; return on acceptance.
+- `send_to_codex_session`: send a task or follow-up; return on acceptance.
 - `answer_codex_questions`: answer all questions in one pending Codex request.
 
-Tool calls and successful results are hidden in the terminal chat, including
-expanded view. Errors remain visible. The model and saved transcript still receive
-the complete tool results.
+Tool calls, successful results, and raw worker messages are hidden in the chat.
+Errors remain visible. The model and saved transcript receive the full results.
+Worker events steer Meanwhile during a run or start a new run when it is idle.
+You can discuss other tasks while agents work and receive results automatically.
+The composer uses DSH's native input, with Enter set to steer an active run.
 
-Agent messages and errors arrive as hidden JSON custom messages through pi. They
-steer Meanwhile during a run or start a new run when it is idle. User messages
-use pi's native input and steering. Meanwhile can discuss another task while
-workers run and report their results without waiting for another user message.
-Escape interrupts Meanwhile's current run, not the Codex workers.
+Meanwhile's model has no file or shell tools and receives no project instructions,
+skills, or working-directory context. Codex workers use their normal project
+context, sandbox and approval policy. Interactive permission approvals are not
+implemented: requests are rejected and reported. Clarification questions can be
+answered through Meanwhile. Interrupting the coordinator does not stop workers.
 
-The model has no file or shell tools. Project instructions, skills, MCP and other
-extensions are not automatically loaded into Meanwhile. Codex workers use their
-normal project context. Native pi commands remain available to the user.
+Each conversation has its own Codex connections. Meanwhile connects to Codex's
+local daemon over a Unix WebSocket and starts it if needed. This MVP does not
+restore those connections after a server restart or reconnect to a lost daemon.
+Saved conversations remain readable, but previous worker IDs cannot be reused;
+create new Codex sessions. macOS/Linux only.
 
-Meanwhile connects to Codex's local daemon over a Unix WebSocket. It starts the daemon
-if needed and only disconnects on exit. This MVP does not reconnect or restore
-its session registry: resuming a pi conversation does not restore its workers.
-Create new sessions after restarting. Clarification questions are delivered to
-Meanwhile, which can answer them or ask the user for a decision. Replies are sent
-once; the protocol does not acknowledge their acceptance. Permission requests
-are rejected and reported; granting permissions and interrupting workers are not
-implemented yet. macOS/Linux only.
+## Data and migration
+
+DSH stores settings and conversations in `~/.meanwhile/dsh`; set `DSH_HOME` to
+use another directory. Codex keeps its own credentials and sessions. Browser
+reloads retain the running server's worker connections.
+
+The former pi interface is archived at the `pi-terminal` tag. Its data in
+`~/.meanwhile` is left untouched; histories, credentials, and settings are not
+imported into DSH. To run that version separately:
+
+```sh
+git worktree add ../meanwhile-pi pi-terminal
+cd ../meanwhile-pi
+npm ci
+npm start
+```
 
 ## Development
 
@@ -98,5 +86,6 @@ npm test
 npm run build
 ```
 
-Tests use a local mock Codex server and pi's real resource loader; no model login
-is required. CI runs the same checks. `npm start` runs the TypeScript source.
+Tests use local mock Codex and model endpoints with DSH's real agent loop;
+no model login is required. CI runs the same checks. `npm start` builds and
+launches the application.
