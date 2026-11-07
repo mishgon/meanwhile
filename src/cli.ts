@@ -1,26 +1,44 @@
 #!/usr/bin/env node
+import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { meanwhileExtension, systemPrompt } from './extension.js';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
-process.env.PI_CODING_AGENT_DIR ??= join(homedir(), '.meanwhile');
-const { main, SettingsManager } = await import('@earendil-works/pi-coding-agent');
-const settings = SettingsManager.create(process.cwd(), process.env.PI_CODING_AGENT_DIR,
-  { projectTrusted: false });
-if (settings.getGlobalSettings().quietStartup === undefined) {
-  settings.setQuietStartup('header');
-  await settings.flush();
+const { values } = parseArgs({ options: {
+  help: { type: 'boolean', short: 'h' },
+  'no-open': { type: 'boolean' },
+  port: { type: 'string', default: '3080' },
+} });
+if (values.help) {
+  console.log('Meanwhile — a local chat for managing agents.\n\nUsage: meanwhile [--no-open] [--port 3080]\n\nCtrl+C stops the server. Closing the browser leaves agents running.');
+  process.exit(0);
 }
-const args = process.argv.slice(2);
-const separator = args.indexOf('--');
-const enforced = [
-  '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates', '--no-context-files',
-  '--tools', 'create_codex_session,send_to_codex_session,answer_codex_questions',
-  '--system-prompt', systemPrompt,
-];
-// Keep enforced options before the user's end-of-options marker.
-const launchArgs = separator < 0 ? [...args, ...enforced]
-  : [...args.slice(0, separator), ...enforced, ...args.slice(separator)];
-await main(launchArgs, {
-  extensionFactories: [{ name: 'meanwhile', factory: meanwhileExtension(process.cwd()) }],
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 24 || (major === 24 && minor < 9)) {
+  console.error('Meanwhile requires Node.js 24.9 or newer.');
+  process.exit(1);
+}
+if (!/^\d+$/.test(values.port) || Number(values.port) > 65535) {
+  console.error('Port must be an integer from 0 to 65535. Use 0 to choose a free port.');
+  process.exit(1);
+}
+
+const cli = fileURLToPath(import.meta.resolve('@deepseek-ai/dsh/lib/bin.js'));
+const patch = fileURLToPath(new URL('../dsh/cordis.patch.yml', import.meta.url));
+const child = spawn(process.execPath, [
+  cli, 'web', '--patch', patch, '--host', '127.0.0.1', '--port', values.port,
+  ...values['no-open'] ? ['--no-open'] : [],
+], {
+  stdio: 'inherit',
+  env: { ...process.env, DSH_HOME: process.env.DSH_HOME ?? `${homedir()}/.meanwhile/dsh` },
+});
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => child.kill(signal));
+}
+child.on('error', error => {
+  console.error(error.message);
+  process.exitCode = 1;
+});
+child.on('exit', (code, signal) => {
+  process.exitCode = code ?? (signal === 'SIGINT' ? 130 : signal === 'SIGTERM' ? 143 : 1);
 });
