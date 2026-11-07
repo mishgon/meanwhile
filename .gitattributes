@@ -1,0 +1,2 @@
+# Preserve spacing in the original terminal artwork.
+design/logo/* -whitespace
