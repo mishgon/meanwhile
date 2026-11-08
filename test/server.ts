@@ -6,7 +6,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 interface ClientMessage {
   id?: string | number;
   method?: string;
-  params?: { cwd?: string; threadId?: string; expectedTurnId?: string; sandbox?: string };
+  params?: { cursor?: string | null; cwd?: string; threadId?: string; expectedTurnId?: string; sandbox?: string };
   result?: unknown;
   error?: { code: number };
 }
@@ -28,6 +28,7 @@ export async function createServer(t: TestContext) {
   const activeTurns = new Map<string, string>();
   const requests: ClientMessage[] = [];
   const replies: ClientMessage[] = [];
+  const responses = new Map<string, (params: ClientMessage['params']) => unknown>();
   const ignoredMethods = new Set<string>();
   function notify(method: string, params: unknown, id?: string | number) {
     if (method === 'turn/completed') activeTurns.delete((params as { threadId: string }).threadId);
@@ -40,8 +41,9 @@ export async function createServer(t: TestContext) {
       if (!message.method) { replies.push(message); return; }
       requests.push(message);
       if (message.id === undefined || ignoredMethods.has(message.method)) return;
-      let result = {};
+      let result: unknown = {};
       if (message.method === 'thread/start') result = { thread: { id: `s${++count}` } };
+      if (message.method === 'thread/turns/list') result = { data: [], nextCursor: null };
       if (message.method === 'thread/resume') result = { thread: { id: message.params!.threadId } };
       if (message.method === 'turn/start') {
         const threadId = message.params!.threadId!;
@@ -53,11 +55,12 @@ export async function createServer(t: TestContext) {
         }
         result = { turn: { id } };
       }
+      if (responses.has(message.method)) result = responses.get(message.method)!(message.params);
       ws.send(JSON.stringify({ id: message.id, result }));
     });
   });
   return {
-    url: `ws://127.0.0.1:${address.port}`, requests, replies, notify, ignoredMethods,
+    url: `ws://127.0.0.1:${address.port}`, requests, replies, notify, ignoredMethods, responses,
     sendRaw(text: string) { socket.send(text); },
     async flush() {
       const pong = once(socket, 'pong');

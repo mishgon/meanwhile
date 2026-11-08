@@ -1,6 +1,7 @@
 import type { ExtensionFactory, ToolRenderers } from '@earendil-works/pi-coding-agent';
 import { Text } from '@earendil-works/pi-tui';
 import { Type } from 'typebox';
+import { Check } from 'typebox/value';
 import { Codex, type CodexEvent } from './codex.js';
 
 export const systemPrompt = `You are Meanwhile, the user's point of contact for managing their
@@ -52,23 +53,47 @@ const chatRenderers: ToolRenderers = {
 
 export function meanwhileExtension(
   agentDir: string,
-  createCodex = (onEvent: (event: CodexEvent) => void) => new Codex(agentDir, onEvent),
+  createCodex = (onEvent: (event: CodexEvent, eventId?: string) => void) => new Codex(agentDir, onEvent),
 ): ExtensionFactory {
   return (pi) => {
     let codex: Codex;
     pi.on('session_start', async (_event, ctx) => {
-      codex = createCodex((event) => {
-        pi.sendMessage({ customType: event.type, content: JSON.stringify(event), display: false },
+      codex = createCodex((event, eventId) => {
+        pi.sendMessage({ customType: event.type, content: JSON.stringify(event), display: false,
+          details: eventId ? { codexEventId: eventId } : undefined },
           { triggerTurn: true, deliverAs: 'steer' });
       });
-      const ids = new Set(ctx.sessionManager.getBranch().flatMap(entry => {
+      const entries = ctx.sessionManager.getBranch();
+      const delivered = entries.flatMap(entry => {
+        if (entry.type !== 'custom_message') return [];
+        const details = entry.details as { codexEventId?: unknown } | undefined;
+        return typeof details?.codexEventId === 'string' ? [details.codexEventId] : [];
+      });
+      const legacy: CodexEvent[] = [];
+      for (const entry of entries) {
+        if (entry.type !== 'custom_message' || typeof entry.content !== 'string') continue;
+        const details = entry.details as { codexEventId?: unknown } | undefined;
+        if (typeof details?.codexEventId === 'string') continue;
+        if (entry.customType !== 'codex_message' && entry.customType !== 'codex_error') continue;
+        try {
+          const event: unknown = JSON.parse(entry.content);
+          if (Check(Type.Object({ type: Type.Literal('codex_message'), session_id: Type.String(),
+            message: Type.String(), phase: Type.Union([Type.Literal('commentary'), Type.Literal('final_answer'), Type.Null()]),
+          }), event) || Check(Type.Object({ type: Type.Literal('codex_error'),
+            session_id: Type.String(), message: Type.String(),
+          }), event)) legacy.push(event);
+        } catch {
+          // Non-JSON custom messages are not Codex delivery records.
+        }
+      }
+      const ids = new Set(entries.flatMap(entry => {
         if (entry.type !== 'custom' || entry.customType !== 'codex_session') return [];
         const data = entry.data as { session_id?: unknown } | undefined;
         return typeof data?.session_id === 'string' ? [data.session_id] : [];
       }));
       await Promise.all([...ids].map(async sessionId => {
         try {
-          await codex.resume(sessionId);
+          await codex.resume(sessionId, delivered, legacy);
         } catch (error) {
           pi.sendMessage({ customType: 'codex_error', display: false,
             content: JSON.stringify({ type: 'codex_error', session_id: sessionId,
@@ -96,7 +121,9 @@ Pass cwd to work in an existing project directory. Without cwd, a new
 empty workspace is created for this session. Workspaces are retained
 after exit. The agent uses the local
 Codex configuration and permissions. Sessions created by this tool
-are restored when this Meanwhile conversation is resumed.`,
+are restored when this Meanwhile conversation is resumed, provided
+Codex has saved their history. An empty session with no messages may
+not survive disconnection; send its task before leaving.`,
       parameters: Type.Object({
         cwd: Type.Optional(Type.String({ description: 'Absolute path to an existing local directory. Omit for a fresh empty workspace.' })),
       }),

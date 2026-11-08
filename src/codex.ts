@@ -12,6 +12,11 @@ const QUESTION = Type.Object({
   options: Type.Union([Type.Null(), Type.Array(Type.Object({ label: Type.String(), description: Type.String() }))]),
 });
 type CodexQuestion = Static<typeof QUESTION>;
+const TURN = Type.Object({
+  id: Type.String(), status: Type.String(),
+  items: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()))),
+  error: Type.Optional(Type.Union([Type.Null(), Type.Object({ message: Type.String() })])),
+});
 
 export type CodexAnswers = Record<string, { answers: string[] }>;
 
@@ -36,11 +41,15 @@ export class Codex {
   private readonly sessions = new Map<string, { turnId: string | null; hasFinalAnswer: boolean }>();
   private readonly questions = new Map<string | number, { sessionId: string; questions: CodexQuestion[] }>();
   private connection?: Promise<Rpc>;
+  private readonly delivered = new Set<string>();
+  private readonly legacyDelivered = new Map<string, number>();
+  private readonly deferredTurns = new Set<string>();
+  private readonly recovering = new Map<string, ServerMessage[]>();
   private closed = false;
 
   constructor(
     private readonly agentDir: string,
-    private readonly onEvent: (event: CodexEvent) => void,
+    private readonly onEvent: (event: CodexEvent, eventId?: string) => void,
     private readonly url?: string,
   ) {}
 
@@ -85,15 +94,51 @@ export class Codex {
     return id;
   }
 
-  async resume(sessionId: string): Promise<void> {
+  async resume(sessionId: string, delivered: Iterable<string> = [], legacy: CodexEvent[] = []): Promise<void> {
     const rpc = await this.connect();
+    for (const id of delivered) this.delivered.add(id);
+    for (const event of legacy) {
+      if ('session_id' in event && event.session_id === sessionId) {
+        const key = this.legacyKey(event);
+        this.legacyDelivered.set(key, (this.legacyDelivered.get(key) ?? 0) + 1);
+      }
+    }
     this.sessions.set(sessionId, { turnId: null, hasFinalAnswer: false });
+    this.recovering.set(sessionId, []);
     try {
       const result = await rpc.request('thread/resume', { threadId: sessionId, excludeTurns: true });
       Assert(Type.Object({ thread: Type.Object({ id: Type.Literal(sessionId) }) }), result);
+      let cursor: string | null = null;
+      do {
+        const page = await rpc.request('thread/turns/list', {
+          threadId: sessionId, sortDirection: 'asc', itemsView: 'full', limit: 50, cursor,
+        });
+        Assert(Type.Object({ data: Type.Array(Type.Object({
+          id: Type.String(), status: Type.String(), items: Type.Array(Type.Record(Type.String(), Type.Unknown())),
+        })), nextCursor: Type.Union([Type.String(), Type.Null()]) }), page);
+        if (this.closed) return;
+        for (const turn of page.data) {
+          this.receive({ method: 'turn/started', params: { threadId: sessionId, turn }, replay: true });
+          if (turn.status === 'inProgress') {
+            this.deferredTurns.add(`${sessionId}:${turn.id}`);
+            for (const item of turn.items) {
+              if (typeof item.completedAtMs === 'number') {
+                this.receive({ method: 'item/completed', params: { threadId: sessionId, item }, replay: true });
+              }
+            }
+          } else {
+            this.receive({ method: 'turn/completed', params: { threadId: sessionId, turn }, replay: true });
+          }
+        }
+        cursor = page.nextCursor;
+      } while (cursor !== null);
     } catch (error) {
       this.sessions.delete(sessionId);
       throw error;
+    } finally {
+      const pending = this.recovering.get(sessionId) ?? [];
+      this.recovering.delete(sessionId);
+      for (const message of pending) this.receive(message);
     }
   }
 
@@ -127,7 +172,73 @@ export class Codex {
     if (this.connection) (await this.connection.catch(() => undefined))?.close();
   }
 
-  private receive({ method, params = {}, id }: ServerMessage): boolean {
+  private publishItem(sessionId: string, item: unknown): boolean {
+    Assert(Type.Object({ type: Type.String() }), item);
+    if (item.type !== 'agentMessage') return false;
+    Assert(Type.Object({ id: Type.Optional(Type.String()), text: Type.String(), phase: Type.Optional(Type.Union([
+      Type.Literal('commentary'), Type.Literal('final_answer'), Type.Null(),
+    ])) }), item);
+    this.deliver({ type: 'codex_message', session_id: sessionId,
+      message: item.text, phase: item.phase ?? null },
+    typeof item.id === 'string' ? `${sessionId}:item:${item.id}` : undefined);
+    return item.phase !== 'commentary';
+  }
+
+  private reportCompletion(sessionId: string, turn: Static<typeof TURN>, hasFinalAnswer: boolean): void {
+    if (turn.status !== 'completed' || !hasFinalAnswer) {
+      this.deliver({ type: 'codex_error', session_id: sessionId,
+        message: turn.error?.message ?? `Codex turn ${turn.status} without a final answer.` },
+      `${sessionId}:turn:${turn.id}`);
+    }
+  }
+
+  private async recoverCompletedTurn(sessionId: string, turnId: string): Promise<void> {
+    try {
+      const rpc = await this.connect();
+      let cursor: string | null = null;
+      do {
+        const page = await rpc.request('thread/turns/list', {
+          threadId: sessionId, sortDirection: 'desc', itemsView: 'full', limit: 50, cursor,
+        });
+        Assert(Type.Object({ data: Type.Array(TURN), nextCursor: Type.Union([Type.String(), Type.Null()]) }), page);
+        if (this.closed) return;
+        const turn = page.data.find(turn => turn.id === turnId);
+        if (turn) {
+          let hasFinalAnswer = false;
+          for (const item of turn.items ?? []) {
+            hasFinalAnswer = this.publishItem(sessionId, item) || hasFinalAnswer;
+          }
+          this.reportCompletion(sessionId, turn, hasFinalAnswer);
+          return;
+        }
+        cursor = page.nextCursor;
+      } while (cursor !== null);
+      throw new Error(`Completed turn ${turnId} was not found in Codex history`);
+    } catch (error) {
+      if (!this.closed) this.onEvent({ type: 'codex_error', session_id: sessionId,
+        message: `Could not recover completed turn: ${String(error)}` });
+    }
+  }
+
+  private legacyKey(event: CodexEvent): string {
+    return JSON.stringify(event.type === 'codex_questions' ? event :
+      [event.type, event.session_id, event.message, event.type === 'codex_message' ? event.phase : null]);
+  }
+
+  private deliver(event: CodexEvent, eventId?: string): void {
+    if (eventId && this.delivered.has(eventId)) return;
+    const key = this.legacyKey(event);
+    const remaining = this.legacyDelivered.get(key) ?? 0;
+    if (eventId && remaining > 0) {
+      this.legacyDelivered.set(key, remaining - 1);
+      this.delivered.add(eventId);
+      return;
+    }
+    this.onEvent(event, eventId);
+    if (eventId) this.delivered.add(eventId);
+  }
+
+  private receive({ method, params = {}, id, replay = false }: ServerMessage & { replay?: boolean }): boolean {
     if (this.closed) return false;
     const sessionId = params.threadId;
     if (sessionId !== undefined) Assert(Type.String(), sessionId);
@@ -137,6 +248,11 @@ export class Codex {
       return false;
     }
     if (!session || sessionId === undefined) return false;
+    const pending = this.recovering.get(sessionId);
+    if (pending && id === undefined && !replay) {
+      pending.push({ method, params });
+      return true;
+    }
     const error = (message: string) => this.onEvent({ type: 'codex_error', session_id: sessionId, message });
     if (id !== undefined) {
       if (method === 'item/tool/requestUserInput') {
@@ -158,26 +274,20 @@ export class Codex {
       session.turnId = turn.id;
       session.hasFinalAnswer = false;
     } else if (method === 'turn/completed') {
-      Assert(Type.Object({ id: Type.String(), status: Type.String(),
-        error: Type.Optional(Type.Union([Type.Null(), Type.Object({ message: Type.String() })])),
-      }), params.turn);
+      Assert(TURN, params.turn);
       const turn = params.turn;
       if (session.turnId !== null && session.turnId !== turn.id) return false;
       session.turnId = null;
-      if (turn.status !== 'completed' || !session.hasFinalAnswer) {
-        error(turn.error?.message ?? `Codex turn ${turn.status} without a final answer.`);
+      if (!replay && this.deferredTurns.delete(`${sessionId}:${turn.id}`)) {
+        void this.recoverCompletedTurn(sessionId, turn.id);
+      } else {
+        for (const item of turn.items ?? []) {
+          session.hasFinalAnswer = this.publishItem(sessionId, item) || session.hasFinalAnswer;
+        }
+        this.reportCompletion(sessionId, turn, session.hasFinalAnswer);
       }
     } else if (method === 'item/completed') {
-      Assert(Type.Object({ type: Type.String() }), params.item);
-      const item = params.item;
-      if (item.type === 'agentMessage') {
-        Assert(Type.Object({ text: Type.String(), phase: Type.Optional(Type.Union([
-          Type.Literal('commentary'), Type.Literal('final_answer'), Type.Null(),
-        ])) }), item);
-        if (item.phase !== 'commentary') session.hasFinalAnswer = true;
-        this.onEvent({ type: 'codex_message', session_id: sessionId,
-          message: item.text, phase: item.phase ?? null });
-      }
+      session.hasFinalAnswer = this.publishItem(sessionId, params.item) || session.hasFinalAnswer;
     } else if (method === 'error') {
       Assert(Type.Object({ message: Type.String() }), params.error);
       const failure = params.error;

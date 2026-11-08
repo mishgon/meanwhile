@@ -56,9 +56,14 @@ normal project context. Native pi commands remain available to the user.
 Meanwhile connects to Codex's local daemon over a Unix WebSocket. It starts the daemon
 if needed and only disconnects on exit. New Codex session IDs are saved in the pi conversation. Resuming that conversation
 reattaches to its workers without starting their tasks again or changing their
-directories. Older conversations without these saved IDs cannot restore workers.
-Automatic reconnection after a live connection failure and delivery of messages
-missed while disconnected are not implemented yet. Clarification questions are delivered to
+directories. Codex may not retain an empty session before its first message;
+restoring such a session reports an error rather than silently replacing it.
+Older conversations without these saved IDs cannot restore workers.
+Completed turns missed while disconnected are read from Codex history on resume.
+Message IDs stored in the pi transcript prevent duplicate delivery. Older reports
+without IDs are reconciled against history by content and occurrence count. Active turns
+continue streaming; their earlier messages are recovered when the turn completes.
+Automatic reconnection after a live connection failure is not implemented yet. Clarification questions are delivered to
 Meanwhile, which can answer them or ask the user for a decision. Replies are sent
 once; the protocol does not acknowledge their acceptance. Permission requests
 are rejected and reported; granting permissions and interrupting workers are not

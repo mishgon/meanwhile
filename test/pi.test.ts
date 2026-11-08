@@ -50,7 +50,7 @@ test('pi wakes on worker messages, accepts steering, and ignores worker events a
     assert.ok(model);
     const { session } = await createAgentSession({
       cwd, agentDir: cwd, settingsManager, resourceLoader: loader, modelRuntime, model,
-      sessionManager: SessionManager.inMemory(cwd),
+      sessionManager: SessionManager.create(cwd, join(cwd, 'sessions')),
       tools: ['answer_codex_questions', 'create_codex_session', 'send_to_codex_session'],
     });
     try {
@@ -97,10 +97,10 @@ test('pi wakes on worker messages, accepts steering, and ignores worker events a
         JSON.stringify(entry.data) === '{"session_id":"s1"}'));
       await session.prompt('An unrelated question');
       assert.equal(calls, 3);
-      server.notify('item/completed', { threadId: 's1', item: { type: 'agentMessage', text: 'First report', phase: 'commentary' } });
+      server.notify('item/completed', { threadId: 's1', item: { type: 'agentMessage', id: 'm1', text: 'First report', phase: 'commentary' } });
       await streaming;
       await session.prompt('Change of plan', { streamingBehavior: 'steer' });
-      server.notify('item/completed', { threadId: 's1', item: { type: 'agentMessage', text: 'Final report', phase: 'final_answer' } });
+      server.notify('item/completed', { threadId: 's1', item: { type: 'agentMessage', id: 'm2', text: 'Final report', phase: 'final_answer' } });
       await server.flush();
       const settled = new Promise<void>((resolve) => {
         const unsubscribe = session.subscribe((event) => {
@@ -140,6 +140,17 @@ test('pi wakes on worker messages, accepts steering, and ignores worker events a
       await new Promise(resolve => setImmediate(resolve));
       assert.ok(!JSON.stringify(session.messages).includes('Late report'));
       assert.equal(calls, count);
+      server.responses.set('thread/turns/list', () => ({ data: [{
+        id: 't1', status: 'completed', items: [
+          { type: 'agentMessage', id: 'legacy', text: 'Legacy report', phase: 'commentary' },
+          { type: 'agentMessage', id: 'm1', text: 'First report', phase: 'commentary' },
+          { type: 'agentMessage', id: 'm2', text: 'Final report', phase: 'final_answer' },
+          { type: 'agentMessage', id: 'm3', text: 'Missed report', phase: 'final_answer' },
+        ],
+      }], nextCursor: null }));
+      session.sessionManager.appendCustomMessageEntry('codex_message', JSON.stringify({
+        type: 'codex_message', session_id: 's1', message: 'Legacy report', phase: 'commentary',
+      }), false);
       const restoredLoader = new DefaultResourceLoader({
         cwd, agentDir: cwd, settingsManager, noExtensions: true, noSkills: true,
         noPromptTemplates: true, noContextFiles: true, systemPrompt,
@@ -148,11 +159,24 @@ test('pi wakes on worker messages, accepts steering, and ignores worker events a
       await restoredLoader.reload();
       const { session: restored } = await createAgentSession({
         cwd, agentDir: cwd, settingsManager, resourceLoader: restoredLoader, modelRuntime, model,
-        sessionManager: session.sessionManager,
+        sessionManager: SessionManager.open(session.sessionManager.getSessionFile()!),
         tools: ['answer_codex_questions', 'create_codex_session', 'send_to_codex_session'],
       });
       try {
+        restored.agent.streamFunction = session.agent.streamFunction;
+        const recovered = new Promise<void>(resolve => {
+          const unsubscribe = restored.subscribe(event => {
+            if (event.type === 'agent_settled') { unsubscribe(); resolve(); }
+          });
+        });
         await restored.bindExtensions({});
+        await recovered;
+        const reports = restored.messages.filter(m => m.role === 'custom' && m.customType === 'codex_message');
+        assert.equal(reports.length, 4, 'persisted messages must not be replayed');
+        assert.ok(JSON.stringify(reports.at(-1)).includes('Missed report'));
+        const disk = SessionManager.open(restored.sessionManager.getSessionFile()!);
+        assert.ok(disk.getBranch().some(entry => entry.type === 'custom_message' &&
+          JSON.stringify(entry.details ?? {}).includes('s1:item:m3')));
         assert.deepEqual(server.requests.filter(r => r.method === 'thread/resume')
           .map(r => r.params?.threadId), ['s1']);
         assert.equal(server.requests.filter(r => r.method === 'thread/start').length, 1);
