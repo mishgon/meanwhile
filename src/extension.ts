@@ -70,7 +70,12 @@ export function meanwhileExtension(
         return typeof details?.codexEventId === 'string' ? [details.codexEventId] : [];
       });
       const legacy: CodexEvent[] = [];
+      const restoreErrors = new Map<string, string>();
       for (const entry of entries) {
+        if (entry.type === 'custom' && entry.customType === 'codex_restored') {
+          const data = entry.data as { session_id?: unknown } | undefined;
+          if (typeof data?.session_id === 'string') restoreErrors.delete(data.session_id);
+        }
         if (entry.type !== 'custom_message' || typeof entry.content !== 'string') continue;
         const details = entry.details as { codexEventId?: unknown } | undefined;
         if (typeof details?.codexEventId === 'string') continue;
@@ -81,7 +86,13 @@ export function meanwhileExtension(
             message: Type.String(), phase: Type.Union([Type.Literal('commentary'), Type.Literal('final_answer'), Type.Null()]),
           }), event) || Check(Type.Object({ type: Type.Literal('codex_error'),
             session_id: Type.String(), message: Type.String(),
-          }), event)) legacy.push(event);
+          }), event)) {
+            legacy.push(event);
+            if (event.type === 'codex_error' && event.session_id &&
+                event.message.startsWith('Could not restore Codex session: ')) {
+              restoreErrors.set(event.session_id, event.message);
+            }
+          }
         } catch {
           // Non-JSON custom messages are not Codex delivery records.
         }
@@ -94,10 +105,15 @@ export function meanwhileExtension(
       await Promise.all([...ids].map(async sessionId => {
         try {
           await codex.resume(sessionId, delivered, legacy);
+          if (restoreErrors.has(sessionId)) {
+            pi.appendEntry('codex_restored', { session_id: sessionId });
+          }
         } catch (error) {
+          const message = `Could not restore Codex session: ${String(error)}`;
+          if (restoreErrors.get(sessionId) === message) return;
           pi.sendMessage({ customType: 'codex_error', display: false,
             content: JSON.stringify({ type: 'codex_error', session_id: sessionId,
-              message: `Could not restore Codex session: ${String(error)}` }) },
+              message }) },
           { triggerTurn: true, deliverAs: 'steer' });
         }
       }));

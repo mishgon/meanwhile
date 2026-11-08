@@ -10,6 +10,75 @@ import { Codex } from '../src/codex.js';
 import { meanwhileExtension, systemPrompt } from '../src/extension.js';
 import { createServer } from './server.js';
 
+test('resume reports changed failures, but stays quiet for an already delivered failure', { timeout: 5000 }, async (t) => {
+  const server = await createServer(t);
+  const cwd = await mkdtemp(join(tmpdir(), 'meanwhile-resume-'));
+  try {
+    const settingsManager = SettingsManager.inMemory();
+    const modelRuntime = await ModelRuntime.create({
+      authPath: join(cwd, 'auth.json'), modelsPath: null, refreshOnCreate: false,
+    });
+    await modelRuntime.setRuntimeApiKey('openai', 'test-only');
+    const model = modelRuntime.getModel('openai', 'gpt-6.1-terra');
+    assert.ok(model);
+    let calls = 0;
+    let sessionFile: string | undefined;
+    for (const [failure, expectedCalls] of [
+      ['first failure', 1], ['first failure', 1], ['changed failure', 2],
+      [null, 2], ['changed failure', 3], ['changed failure', 3],
+    ] as const) {
+      const loader = new DefaultResourceLoader({
+        cwd, agentDir: cwd, settingsManager, noExtensions: true, noSkills: true,
+        noPromptTemplates: true, noContextFiles: true, systemPrompt,
+        extensionFactories: [meanwhileExtension(cwd, onEvent => {
+          const codex = new Codex(cwd, onEvent, server.url);
+          const resume = codex.resume.bind(codex);
+          codex.resume = async (...args) => {
+            if (failure) throw new Error(failure);
+            return resume(...args);
+          };
+          return codex;
+        })],
+      });
+      await loader.reload();
+      const manager = sessionFile ? SessionManager.open(sessionFile) :
+        SessionManager.create(cwd, join(cwd, 'sessions'));
+      if (!sessionFile) manager.appendCustomEntry('codex_session', { session_id: 's1' });
+      const { session } = await createAgentSession({
+        cwd, agentDir: cwd, settingsManager, resourceLoader: loader, modelRuntime, model,
+        sessionManager: manager, tools: [],
+      });
+      try {
+        let settle!: () => void;
+        const settled = new Promise<void>(resolve => { settle = resolve; });
+        session.subscribe(event => { if (event.type === 'agent_settled') settle(); });
+        session.agent.streamFunction = async () => {
+          calls++;
+          const message: AssistantMessage = {
+            role: 'assistant', content: [{ type: 'text', text: 'Connection update' }],
+            api: model.api, provider: model.provider, model: model.id,
+            usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+            stopReason: 'stop', timestamp: Date.now(),
+          };
+          const stream = createAssistantMessageEventStream();
+          stream.push({ type: 'done', reason: 'stop', message });
+          return stream;
+        };
+        const previousCalls = calls;
+        await session.bindExtensions({});
+        if (expectedCalls > previousCalls) await settled;
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(calls, expectedCalls);
+        sessionFile = manager.getSessionFile()!;
+      } finally {
+        await session.extensionRunner.emit({ type: 'session_shutdown', reason: 'quit' });
+        session.dispose();
+      }
+    }
+  } finally { await rm(cwd, { recursive: true, force: true }); }
+});
+
 test('pi wakes on worker messages, accepts steering, and ignores worker events after shutdown', { timeout: 5000 }, async (t) => {
   const server = await createServer(t);
   const cwd = await mkdtemp(join(tmpdir(), 'meanwhile-pi-'));
