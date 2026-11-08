@@ -92,6 +92,9 @@ test('pi wakes on worker messages, accepts steering, and ignores worker events a
         return stream;
       };
       await session.prompt('Create a worker');
+      assert.ok(session.sessionManager.getBranch().some(entry =>
+        entry.type === 'custom' && entry.customType === 'codex_session' &&
+        JSON.stringify(entry.data) === '{"session_id":"s1"}'));
       await session.prompt('An unrelated question');
       assert.equal(calls, 3);
       server.notify('item/completed', { threadId: 's1', item: { type: 'agentMessage', text: 'First report', phase: 'commentary' } });
@@ -137,6 +140,26 @@ test('pi wakes on worker messages, accepts steering, and ignores worker events a
       await new Promise(resolve => setImmediate(resolve));
       assert.ok(!JSON.stringify(session.messages).includes('Late report'));
       assert.equal(calls, count);
+      const restoredLoader = new DefaultResourceLoader({
+        cwd, agentDir: cwd, settingsManager, noExtensions: true, noSkills: true,
+        noPromptTemplates: true, noContextFiles: true, systemPrompt,
+        extensionFactories: [meanwhileExtension(cwd, onEvent => new Codex(cwd, onEvent, server.url))],
+      });
+      await restoredLoader.reload();
+      const { session: restored } = await createAgentSession({
+        cwd, agentDir: cwd, settingsManager, resourceLoader: restoredLoader, modelRuntime, model,
+        sessionManager: session.sessionManager,
+        tools: ['answer_codex_questions', 'create_codex_session', 'send_to_codex_session'],
+      });
+      try {
+        await restored.bindExtensions({});
+        assert.deepEqual(server.requests.filter(r => r.method === 'thread/resume')
+          .map(r => r.params?.threadId), ['s1']);
+        assert.equal(server.requests.filter(r => r.method === 'thread/start').length, 1);
+      } finally {
+        await restored.extensionRunner.emit({ type: 'session_shutdown', reason: 'quit' });
+        restored.dispose();
+      }
 
     } finally {
       await session.extensionRunner.emit({ type: 'session_shutdown', reason: 'quit' });

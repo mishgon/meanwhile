@@ -85,6 +85,18 @@ export class Codex {
     return id;
   }
 
+  async resume(sessionId: string): Promise<void> {
+    const rpc = await this.connect();
+    this.sessions.set(sessionId, { turnId: null, hasFinalAnswer: false });
+    try {
+      const result = await rpc.request('thread/resume', { threadId: sessionId, excludeTurns: true });
+      Assert(Type.Object({ thread: Type.Object({ id: Type.Literal(sessionId) }) }), result);
+    } catch (error) {
+      this.sessions.delete(sessionId);
+      throw error;
+    }
+  }
+
   async send(sessionId: string, message: string): Promise<void> {
     if (!this.sessions.has(sessionId)) throw new Error('Unknown session in this Meanwhile process');
     const rpc = await this.connect();

@@ -56,11 +56,26 @@ export function meanwhileExtension(
 ): ExtensionFactory {
   return (pi) => {
     let codex: Codex;
-    pi.on('session_start', () => {
+    pi.on('session_start', async (_event, ctx) => {
       codex = createCodex((event) => {
         pi.sendMessage({ customType: event.type, content: JSON.stringify(event), display: false },
           { triggerTurn: true, deliverAs: 'steer' });
       });
+      const ids = new Set(ctx.sessionManager.getBranch().flatMap(entry => {
+        if (entry.type !== 'custom' || entry.customType !== 'codex_session') return [];
+        const data = entry.data as { session_id?: unknown } | undefined;
+        return typeof data?.session_id === 'string' ? [data.session_id] : [];
+      }));
+      await Promise.all([...ids].map(async sessionId => {
+        try {
+          await codex.resume(sessionId);
+        } catch (error) {
+          pi.sendMessage({ customType: 'codex_error', display: false,
+            content: JSON.stringify({ type: 'codex_error', session_id: sessionId,
+              message: `Could not restore Codex session: ${String(error)}` }) },
+          { triggerTurn: true, deliverAs: 'steer' });
+        }
+      }));
     });
     pi.on('session_shutdown', async () => { await codex.close(); });
     pi.registerTool({
@@ -81,11 +96,17 @@ Pass cwd to work in an existing project directory. Without cwd, a new
 empty workspace is created for this session. Workspaces are retained
 after exit. The agent uses the local
 Codex configuration and permissions. Sessions created by this tool
-are accessible only during the current Meanwhile process.`,
+are restored when this Meanwhile conversation is resumed.`,
       parameters: Type.Object({
         cwd: Type.Optional(Type.String({ description: 'Absolute path to an existing local directory. Omit for a fresh empty workspace.' })),
       }),
-      async execute(_id, { cwd }) { return runTool(async () => ({ session_id: await codex.create(cwd) })); },
+      async execute(_id, { cwd }) {
+        return runTool(async () => {
+          const session_id = await codex.create(cwd);
+          pi.appendEntry('codex_session', { session_id });
+          return { session_id };
+        });
+      },
     });
     pi.registerTool({
       ...chatRenderers,

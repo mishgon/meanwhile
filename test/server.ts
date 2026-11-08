@@ -42,6 +42,7 @@ export async function createServer(t: TestContext) {
       if (message.id === undefined || ignoredMethods.has(message.method)) return;
       let result = {};
       if (message.method === 'thread/start') result = { thread: { id: `s${++count}` } };
+      if (message.method === 'thread/resume') result = { thread: { id: message.params!.threadId } };
       if (message.method === 'turn/start') {
         const threadId = message.params!.threadId!;
         let id = activeTurns.get(threadId);

@@ -163,3 +163,23 @@ test('creates isolated empty workspaces or uses a validated explicit directory',
   await codex.close();
   for (const path of paths) assert.deepEqual(await readdir(path), []);
 });
+
+test('resume reattaches without creating a workspace or replaying work', async (t) => {
+  const server = await createServer(t);
+  const first = new Codex('/unused', () => {}, server.url);
+  const id = await first.create('/tmp');
+  await first.close();
+  const events: CodexEvent[] = [];
+  const second = new Codex('/different', event => events.push(event), server.url);
+  t.after(() => second.close());
+  const before = server.requests.length;
+  await second.resume(id);
+  const requests = server.requests.slice(before).filter(r => r.method !== 'initialize' && r.method !== 'initialized');
+  assert.deepEqual(requests.map(r => r.method), ['thread/resume']);
+  assert.equal(requests[0].params?.cwd, undefined);
+  server.notify('item/completed', { threadId: id, item: { type: 'agentMessage', text: 'still working' } });
+  await server.flush();
+  assert.equal(events.length, 1);
+  await second.send(id, 'Follow up');
+  assert.equal(server.requests.at(-1)?.method, 'turn/start');
+});
