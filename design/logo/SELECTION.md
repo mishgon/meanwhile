@@ -7,3 +7,18 @@ Keep this original sheet unchanged as the reference. The selected mark has
 flowing, asymmetric M/W contours forming infinity, variable stroke weight,
 and rounded negative spaces. Black on white. New explorations do not replace
 this selection.
+
+## Desktop refinement
+
+`compact-mw.png` is the desktop variant: narrower proportions and wider cuts
+between the M and W. `macos-icon.png` places it on a softly beveled, rounded tile
+with transparent corners. Both were edited with the built-in imagegen tool;
+the original selected mark and sheet remain unchanged.
+
+Logo prompt:
+
+> Make a VERY CONSERVATIVE refinement of this exact black logo, on a pure white background. Preserve its smooth curvy, flowing, rounded shapes and thick/thin calligraphic asymmetry exactly. The mark consists of M above and W below, together forming infinity. ONLY two adjustments: compress overall width by about 12%, and expand the existing thin white separating cuts between the upper and lower strokes just enough to remain visible at small scale (around 4% of mark height). Preserve the organically curved center junction, do not turn it into a chevron, lightning bolt, straight diagonal channel, angular M, or geometric chain link. Preserve both distinctive pointed stroke tips left and right. One centered mark occupying 85% of width, landscape 3:2 canvas, no text, shadows, tile or embellishment. The logo should look essentially identical to the reference, simply less stretched and with slightly more breathing room in the cuts.
+
+Icon prompt:
+
+> Create a clean production macOS app icon using EXACTLY the black curved infinity MW mark in this reference, without modifying the shape, tips or clear white channels. Square image, straight-on front view. Smooth warm-white rounded-square tile, large continuous curved corners like an Apple Mac app icon. Tile centered, covering 84% of image width and height, all outside space genuinely transparent. Tiny bevel and subtle inner edge shading to give a gentle 3D ceramic thickness; all shading stays INSIDE the rounded tile boundary. Crisp clean antialiased silhouette, absolutely no shadow, glow, speckles, texture or pixels outside the tile. The black reference mark should take up 72% of tile width, centered both axes. Flat black mark, no embossing on the mark. No text, no border, no letters added, no background scene. Preserve the flowing rounded asymmetrical infinity identity exactly. Important: pure transparent empty corners, impeccable smooth tile silhouette.

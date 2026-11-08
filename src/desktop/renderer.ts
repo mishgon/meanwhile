@@ -65,8 +65,6 @@ function update(state: Update) {
   const becameReady = !ready && state.ready;
   ready = state.ready;
   input.disabled = !ready;
-  element('welcome').hidden =
-    state.messages.length > 0 || !!state.draft || state.pending.length > 0;
   state.messages.forEach((message, index) => {
     let row = messages.children[index] as HTMLElement | undefined;
     if (!row) {
@@ -109,6 +107,15 @@ void window.meanwhile
   })
   .catch(showError);
 input.addEventListener('input', resize);
+window.addEventListener('resize', resize);
+new ResizeObserver(() => {
+  const follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
+  document.documentElement.style.setProperty(
+    '--composer-height',
+    `${element('footer').offsetHeight}px`,
+  );
+  if (follow) scroll.scrollTop = scroll.scrollHeight;
+}).observe(element('footer'));
 input.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault();

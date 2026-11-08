@@ -6,6 +6,8 @@
   --panel: #efeee9;
   --line: #deded7;
   --error: #a33b32;
+  --assistant: #fffefa;
+  --composer-height: 118px;
 }
 * {
   box-sizing: border-box;
@@ -13,8 +15,7 @@
 body {
   margin: 0;
   height: 100vh;
-  display: flex;
-  flex-direction: column;
+  overflow: hidden;
   background: var(--bg);
   color: var(--fg);
   font:
@@ -22,57 +23,50 @@ body {
     BlinkMacSystemFont,
     sans-serif;
 }
-header {
-  height: 70px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  -webkit-app-region: drag;
-  font-size: 14px;
-  font-weight: 600;
-}
-header img {
-  width: 30px;
+#watermark {
+  position: fixed;
+  inset: 0;
+  background: url('logo.png') center / min(80vw, 720px) auto no-repeat;
   mix-blend-mode: multiply;
+  opacity: 0.065;
+  pointer-events: none;
+}
+header {
+  position: fixed;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  right: 16px;
+  height: 48px;
+  background: linear-gradient(var(--bg), transparent);
+  -webkit-app-region: drag;
 }
 #scroll {
+  position: fixed;
+  inset: 0;
   overflow: auto;
-  flex: 1;
-  padding: 20px max(24px, calc((100% - 690px) / 2));
-  scroll-behavior: auto;
-}
-#welcome {
-  min-height: 65vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 22px;
-}
-#welcome img {
-  width: 110px;
-  mix-blend-mode: multiply;
-}
-h1 {
-  font-size: 22px;
-  font-weight: 500;
-  letter-spacing: -0.5px;
+  padding: 66px max(24px, calc((100% - 690px) / 2)) calc(var(--composer-height) + 20px);
+  scroll-padding-top: 66px;
+  scroll-padding-bottom: var(--composer-height);
 }
 .message {
-  margin: 0 0 26px;
+  margin: 0 0 18px;
+  padding: 13px 18px;
+  border-radius: 18px;
+  width: fit-content;
+  max-width: calc(100% - 40px);
   overflow-wrap: anywhere;
 }
 .message.user {
   background: var(--panel);
-  padding: 13px 18px;
-  border-radius: 17px;
   margin-left: 40px;
   white-space: pre-wrap;
-  width: fit-content;
-  max-width: calc(100% - 40px);
   justify-self: end;
+}
+.message.assistant {
+  background: var(--assistant);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 8px #00000004;
 }
 .message p:first-child {
   margin-top: 0;
@@ -130,7 +124,18 @@ blockquote {
   opacity: 0.6;
 }
 footer {
+  position: fixed;
+  z-index: 2;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  background: linear-gradient(transparent, var(--bg) 16px) left top / calc(100% - 16px) 100%
+    no-repeat;
   padding: 12px max(24px, calc((100% - 690px) / 2)) 15px;
+}
+footer > * {
+  pointer-events: auto;
 }
 #composer {
   border: 1px solid var(--line);
@@ -219,9 +224,9 @@ button:focus-visible {
     --panel: #292a27;
     --line: #3e403a;
     --error: #f39185;
+    --assistant: #242521;
   }
-  header img,
-  #welcome img {
+  #watermark {
     filter: invert(1);
     mix-blend-mode: screen;
   }

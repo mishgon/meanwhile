@@ -14,23 +14,20 @@
     <script src="renderer.js" type="module"></script>
   </head>
   <body>
-    <header><img src="logo.png" alt="" /><span>Meanwhile</span></header>
+    <div id="watermark" aria-hidden="true"></div>
+    <header aria-label="Window title bar"></header>
     <main id="scroll">
-      <section id="welcome">
-        <img src="logo.png" alt="Meanwhile" />
-        <h1>What’s on your mind?</h1>
-      </section>
       <section id="messages" aria-label="Conversation"></section>
       <div id="draft" class="message assistant" aria-live="off"></div>
       <div id="pending"></div>
     </main>
-    <footer>
+    <footer id="footer">
       <div id="error" role="alert" hidden></div>
       <form id="composer">
         <textarea
           id="input"
           rows="1"
-          placeholder="Message Meanwhile…"
+          placeholder="Tell me what you need to do…"
           aria-label="Message Meanwhile"
           disabled
         ></textarea>
