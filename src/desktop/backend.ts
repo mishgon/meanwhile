@@ -69,7 +69,7 @@ initializing = (async () => {
         }, 32);
       } else if (event.type === 'message_end') {
         draft = undefined;
-        if (event.message.role === 'assistant' && event.message.errorMessage) {
+        if (event.message.role === 'assistant' && event.message.stopReason === 'error') {
           error = event.message.errorMessage;
         }
         // pi persists message_end after notifying subscribers.

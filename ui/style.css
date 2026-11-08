@@ -112,6 +112,15 @@ blockquote {
 #thinking {
   color: var(--muted);
 }
+.message:has(.stopped) {
+  width: 100%;
+  max-width: 100%;
+}
+.stopped {
+  color: var(--muted);
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
 footer {
   position: fixed;
   z-index: 2;

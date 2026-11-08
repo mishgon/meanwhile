@@ -80,4 +80,17 @@ test('thinking follows the reply lifecycle and stop remains usable during genera
   assert.equal(action.getAttribute('aria-label'), 'Send message');
   receive({ type: 'draft' });
   assert.equal(thinking.hidden, true);
+  const stopped = {
+    type: 'state', ready: true, busy: false, pending: [],
+    messages: [{ role: 'assistant', text: 'Partial answer', stopped: true }],
+  };
+  receive(stopped);
+  receive(stopped);
+  assert.equal(window.document.querySelectorAll('.stopped').length, 1);
+  assert.equal(window.document.querySelector('.stopped')!.textContent, 'You stopped');
+  assert.ok(window.document.getElementById('messages')!.textContent!.includes('Partial answer'));
+  assert.equal(window.document.getElementById('error')!.hidden, true);
+  receive({ ...stopped, messages: [{ role: 'assistant', text: '', stopped: true }] });
+  assert.equal(window.document.getElementById('messages')!.textContent, 'You stopped');
+
 });
