@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { createAssistantMessageEventStream, type AssistantMessage } from '@earendil-works/pi-ai';
 import { createAgentSession, DefaultResourceLoader, initTheme, ModelRuntime, SessionManager, SettingsManager, ToolExecutionComponent } from '@earendil-works/pi-coding-agent';
 import type { TUI } from '@earendil-works/pi-tui';
-import { Codex } from '../src/codex.js';
+import { Codex, RestoreError } from '../src/codex.js';
 import { meanwhileExtension, systemPrompt } from '../src/extension.js';
 import { createServer } from './server.js';
 
@@ -23,9 +23,13 @@ test('resume reports changed failures, but stays quiet for an already delivered 
     assert.ok(model);
     let calls = 0;
     let sessionFile: string | undefined;
-    for (const [failure, expectedCalls] of [
-      ['first failure', 1], ['first failure', 1], ['changed failure', 2],
-      [null, 2], ['changed failure', 3], ['changed failure', 3],
+    for (const [stage, failure, expectedCalls] of [
+      ['connect', 'first failure', 1], ['connect', 'first failure', 1],
+      ['connect', 'changed failure', 2], ['connect', null, 2],
+      ['connect', 'changed failure', 3], ['connect', 'changed failure', 3],
+      ['history', 'changed failure', 4], ['history', 'changed failure', 4],
+      ['connect', 'changed failure', 5], ['history', 'changed failure', 5],
+      ['history', null, 5], ['history', 'changed failure', 6],
     ] as const) {
       const loader = new DefaultResourceLoader({
         cwd, agentDir: cwd, settingsManager, noExtensions: true, noSkills: true,
@@ -34,7 +38,7 @@ test('resume reports changed failures, but stays quiet for an already delivered 
           const codex = new Codex(cwd, onEvent, server.url);
           const resume = codex.resume.bind(codex);
           codex.resume = async (...args) => {
-            if (failure) throw new Error(failure);
+            if (failure) throw new RestoreError(stage, new Error(failure));
             return resume(...args);
           };
           return codex;
@@ -211,15 +215,11 @@ test('pi wakes on worker messages, accepts steering, and ignores worker events a
       assert.equal(calls, count);
       server.responses.set('thread/turns/list', () => ({ data: [{
         id: 't1', status: 'completed', items: [
-          { type: 'agentMessage', id: 'legacy', text: 'Legacy report', phase: 'commentary' },
           { type: 'agentMessage', id: 'm1', text: 'First report', phase: 'commentary' },
           { type: 'agentMessage', id: 'm2', text: 'Final report', phase: 'final_answer' },
           { type: 'agentMessage', id: 'm3', text: 'Missed report', phase: 'final_answer' },
         ],
       }], nextCursor: null }));
-      session.sessionManager.appendCustomMessageEntry('codex_message', JSON.stringify({
-        type: 'codex_message', session_id: 's1', message: 'Legacy report', phase: 'commentary',
-      }), false);
       const restoredLoader = new DefaultResourceLoader({
         cwd, agentDir: cwd, settingsManager, noExtensions: true, noSkills: true,
         noPromptTemplates: true, noContextFiles: true, systemPrompt,
@@ -241,7 +241,7 @@ test('pi wakes on worker messages, accepts steering, and ignores worker events a
         await restored.bindExtensions({});
         await recovered;
         const reports = restored.messages.filter(m => m.role === 'custom' && m.customType === 'codex_message');
-        assert.equal(reports.length, 4, 'persisted messages must not be replayed');
+        assert.equal(reports.length, 3, 'persisted messages must not be replayed');
         assert.ok(JSON.stringify(reports.at(-1)).includes('Missed report'));
         const disk = SessionManager.open(restored.sessionManager.getSessionFile()!);
         assert.ok(disk.getBranch().some(entry => entry.type === 'custom_message' &&
