@@ -6,6 +6,7 @@ import { ipcMain } from 'electron';
 
 const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.meanwhile');
 app.setPath('userData', join(agentDir, 'electron'));
+process.on('SIGTERM', () => app.quit());
 
 const here = dirname(fileURLToPath(import.meta.url));
 let window: BrowserWindow | undefined;
@@ -95,8 +96,9 @@ else {
       if (
         event.sender !== window?.webContents ||
         event.senderFrame !== window.webContents.mainFrame
-      )
+      ) {
         return;
+      }
       if (!command || typeof command !== 'object') return;
       const value = command as { type?: unknown; text?: unknown; url?: unknown };
       if (value.type === 'ready') return state;
@@ -106,14 +108,16 @@ else {
         value.text.trim() &&
         value.text.length <= 100_000
       ) {
-        if (quitting || !backend || stopped)
+        if (quitting || !backend || stopped) {
           throw new Error('Meanwhile is not connected. Reopen the application.');
+        }
         backend.postMessage({ type: 'send', text: value.text });
       } else if (value.type === 'stop') backend?.postMessage({ type: 'stop' });
       else if (value.type === 'link' && typeof value.url === 'string') {
         const url = new URL(value.url);
-        if (url.protocol === 'https:' || url.protocol === 'http:')
+        if (url.protocol === 'https:' || url.protocol === 'http:') {
           void shell.openExternal(url.href);
+        }
       }
     });
     backend = utilityProcess.fork(join(here, 'backend.js'), [], {
@@ -150,6 +154,7 @@ else {
         if (window && !window.isDestroyed()) window.webContents.send('chat-state', state);
       }
     });
+    backend.stdout?.resume();
     backend.stderr?.on('data', (data) => process.stderr.write(data));
     void window.loadFile(join(here, 'index.html'));
   });
