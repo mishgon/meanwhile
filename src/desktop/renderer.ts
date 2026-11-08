@@ -23,11 +23,13 @@ const send = element<HTMLButtonElement>('send');
 const scroll = element('scroll');
 const messages = element('messages');
 const draft = element('draft');
+const thinking = element('thinking');
 const pending = element('pending');
 const status = element('status');
 const error = element('error');
 let ready = false;
 let seen = false;
+let busy = false;
 
 function markdown(node: HTMLElement, text: string) {
   node.innerHTML = window.DOMPurify.sanitize(window.marked.parse(text, { async: false }), {
@@ -50,6 +52,7 @@ function update(state: Update) {
   if (state.type === 'draft') {
     const follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
     markdown(draft, state.draft?.text ?? '');
+    thinking.hidden = !busy || !!state.draft?.text;
     if (follow) scroll.scrollTop = scroll.scrollHeight;
     return;
   }
@@ -59,11 +62,15 @@ function update(state: Update) {
     resize();
     showError(state.error);
     status.textContent = 'Disconnected';
+    busy = false;
+    thinking.hidden = true;
+    element('stop').hidden = true;
     return;
   }
   const follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
   const becameReady = !ready && state.ready;
   ready = state.ready;
+  busy = state.busy;
   input.disabled = !ready;
   state.messages.forEach((message, index) => {
     let row = messages.children[index] as HTMLElement | undefined;
@@ -81,6 +88,7 @@ function update(state: Update) {
   });
   while (messages.children.length > state.messages.length) messages.lastChild?.remove();
   markdown(draft, state.draft?.text ?? '');
+  thinking.hidden = !busy || !!state.draft?.text;
   pending.replaceChildren(
     ...state.pending.map((text) => {
       const row = document.createElement('div');
@@ -89,8 +97,7 @@ function update(state: Update) {
       return row;
     }),
   );
-  status.textContent = !ready ? 'Restoring conversation…' : state.busy ? 'Thinking…' : '';
-  status.classList.toggle('busy', state.busy);
+  status.textContent = !ready ? 'Restoring conversation…' : '';
   element('stop').hidden = !state.busy;
   error.hidden = !state.error;
   error.textContent = state.error ?? '';
