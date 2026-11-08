@@ -105,9 +105,11 @@ else {
       if (
         value.type === 'send' &&
         typeof value.text === 'string' &&
-        value.text.trim() &&
-        value.text.length <= 100_000
+        value.text.trim()
       ) {
+        if (value.text.length > 100_000) {
+          throw new Error('Message is too long. Split it into messages under 100,000 characters.');
+        }
         if (quitting || !backend || stopped) {
           throw new Error('Meanwhile is not connected. Reopen the application.');
         }
