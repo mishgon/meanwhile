@@ -1,6 +1,7 @@
 import type { ExtensionFactory, ToolRenderers } from '@earendil-works/pi-coding-agent';
 import { Text } from '@earendil-works/pi-tui';
 import { Type } from 'typebox';
+import { Check } from 'typebox/value';
 import { Codex, type CodexEvent } from './codex.js';
 
 export const systemPrompt = `You are Meanwhile, the user's point of contact for managing their
@@ -68,6 +69,23 @@ export function meanwhileExtension(
         const details = entry.details as { codexEventId?: unknown } | undefined;
         return typeof details?.codexEventId === 'string' ? [details.codexEventId] : [];
       });
+      const legacy: CodexEvent[] = [];
+      for (const entry of entries) {
+        if (entry.type !== 'custom_message' || typeof entry.content !== 'string') continue;
+        const details = entry.details as { codexEventId?: unknown } | undefined;
+        if (typeof details?.codexEventId === 'string') continue;
+        if (entry.customType !== 'codex_message' && entry.customType !== 'codex_error') continue;
+        try {
+          const event: unknown = JSON.parse(entry.content);
+          if (Check(Type.Object({ type: Type.Literal('codex_message'), session_id: Type.String(),
+            message: Type.String(), phase: Type.Union([Type.Literal('commentary'), Type.Literal('final_answer'), Type.Null()]),
+          }), event) || Check(Type.Object({ type: Type.Literal('codex_error'),
+            session_id: Type.String(), message: Type.String(),
+          }), event)) legacy.push(event);
+        } catch {
+          // Non-JSON custom messages are not Codex delivery records.
+        }
+      }
       const ids = new Set(entries.flatMap(entry => {
         if (entry.type !== 'custom' || entry.customType !== 'codex_session') return [];
         const data = entry.data as { session_id?: unknown } | undefined;
@@ -75,7 +93,7 @@ export function meanwhileExtension(
       }));
       await Promise.all([...ids].map(async sessionId => {
         try {
-          await codex.resume(sessionId, delivered);
+          await codex.resume(sessionId, delivered, legacy);
         } catch (error) {
           pi.sendMessage({ customType: 'codex_error', display: false,
             content: JSON.stringify({ type: 'codex_error', session_id: sessionId,

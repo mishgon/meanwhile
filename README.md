@@ -60,7 +60,8 @@ directories. Codex may not retain an empty session before its first message;
 restoring such a session reports an error rather than silently replacing it.
 Older conversations without these saved IDs cannot restore workers.
 Completed turns missed while disconnected are read from Codex history on resume.
-Message IDs stored in the pi transcript prevent duplicate delivery. Active turns
+Message IDs stored in the pi transcript prevent duplicate delivery. Older reports
+without IDs are reconciled against history by content and occurrence count. Active turns
 continue streaming; their earlier messages are recovered when the turn completes.
 Automatic reconnection after a live connection failure is not implemented yet. Clarification questions are delivered to
 Meanwhile, which can answer them or ask the user for a decision. Replies are sent
