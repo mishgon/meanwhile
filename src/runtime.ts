@@ -9,15 +9,19 @@ import { meanwhileExtension, systemPrompt } from './extension.js';
 export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
+  stopped?: boolean;
 }
 
 export function chatMessage(value: unknown): ChatMessage | undefined {
   if (!value || typeof value !== 'object') return;
-  const message = value as { role?: unknown; content?: unknown };
+  const message = value as { role?: unknown; content?: unknown; stopReason?: unknown };
   if (message.role !== 'user' && message.role !== 'assistant') return;
   const text = typeof message.content === 'string' ? message.content :
     Array.isArray(message.content) ? message.content.flatMap(part =>
       part?.type === 'text' && typeof part.text === 'string' ? [part.text] : []).join('\n') : '';
+  if (message.role === 'assistant' && message.stopReason === 'aborted') {
+    return { role: 'assistant', text, stopped: true };
+  }
   if (text) return { role: message.role, text };
 }
 

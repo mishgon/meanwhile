@@ -85,10 +85,17 @@ function update(state: Update) {
     }
     row.className = `message ${message.role}`;
     // Leave completed DOM nodes intact so streaming does not disrupt text selection.
-    if (row.dataset.text !== message.text) {
+    if (row.dataset.text !== message.text || row.dataset.stopped !== String(!!message.stopped)) {
       row.dataset.text = message.text;
+      row.dataset.stopped = String(!!message.stopped);
       if (message.role === 'user') row.textContent = message.text;
       else markdown(row, message.text);
+      if (message.stopped) {
+        const notice = document.createElement('div');
+        notice.className = 'stopped';
+        notice.textContent = 'You stopped';
+        row.append(notice);
+      }
     }
   });
   while (messages.children.length > state.messages.length) messages.lastChild?.remove();
