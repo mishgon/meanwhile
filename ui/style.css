@@ -79,13 +79,46 @@ header {
 }
 .message:hover .message-actions button,
 .message:focus-within .message-actions button,
-.message-actions button[aria-pressed='true'] {
+.reaction-trigger[data-selected='true'] {
   opacity: 1;
   pointer-events: auto;
 }
 .message-actions button:hover,
 .message-actions button[aria-pressed='true'] {
   background: var(--panel);
+}
+.reaction-picker {
+  position: relative;
+}
+.reaction-options {
+  position: absolute;
+  z-index: 3;
+  bottom: 100%;
+  left: 0;
+  display: none;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: 0 4px 16px #00000020;
+}
+.user .reaction-options {
+  left: auto;
+  right: 0;
+}
+.reaction-picker:hover .reaction-options,
+.reaction-picker:focus-within .reaction-options {
+  display: flex;
+}
+.reaction-options button {
+  width: 34px;
+  height: 32px;
+  font-size: 20px;
+}
+.reaction-trigger[data-selected='true'] svg,
+.reaction-symbol:empty {
+  display: none;
 }
 .message-actions svg {
   width: 16px;

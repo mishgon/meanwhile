@@ -75,7 +75,20 @@ function messageRow(message: SavedMessage) {
       })
       .catch(showError);
   });
-  actions.append(copy);
+  const picker = document.createElement('div');
+  picker.className = 'reaction-picker';
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'reaction-trigger';
+  trigger.setAttribute('aria-label', 'React to message');
+  trigger.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14a4 4 0 0 0 8 0M8 9h1M15 9h1" stroke-linecap="round"/></svg><span class="reaction-symbol" aria-hidden="true"></span>';
+  const options = document.createElement('div');
+  options.className = 'reaction-options';
+  options.setAttribute('role', 'group');
+  options.setAttribute('aria-label', 'Choose reaction');
+  picker.append(trigger, options);
+  actions.append(copy, picker);
   for (const reaction of ['❤️', '💩'] as const) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -87,7 +100,7 @@ function messageRow(message: SavedMessage) {
       const next = button.getAttribute('aria-pressed') === 'true' ? null : reaction;
       void window.meanwhile.react(row.dataset.id!, next).catch(showError);
     });
-    actions.append(button);
+    options.append(button);
   }
   row.append(content, actions);
   return row;
@@ -129,8 +142,15 @@ function update(state: Update) {
       if (message.role === 'user') content.textContent = message.text;
       else markdown(content, message.text);
     }
+    const trigger = row.querySelector<HTMLButtonElement>('.reaction-trigger')!;
+    trigger.dataset.selected = String(!!message.reaction);
+    trigger.setAttribute(
+      'aria-label',
+      message.reaction ? `Change reaction ${message.reaction}` : 'React to message',
+    );
+    trigger.querySelector('.reaction-symbol')!.textContent = message.reaction ?? '';
     for (const button of row.querySelectorAll<HTMLButtonElement>(
-      '.message-actions > button[data-reaction]',
+      '.reaction-options > button[data-reaction]',
     )) {
       button.setAttribute('aria-pressed', String(button.dataset.reaction === message.reaction));
     }
