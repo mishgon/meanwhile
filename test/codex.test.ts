@@ -276,20 +276,3 @@ test('completion without items fetches deferred history even after a new turn st
     { type: 'codex_error', session_id: 's1', message: 'New turn failed' },
   ]);
 });
-
-test('legacy delivery reconciliation counts repeated text without suppressing new occurrences', async (t) => {
-  const server = await createServer(t);
-  const legacy: CodexEvent = { type: 'codex_message', session_id: 's1', message: 'Same answer', phase: 'final_answer' };
-  server.responses.set('thread/turns/list', () => ({ data: [{
-    id: 't1', status: 'completed', items: ['old1', 'old2', 'new'].map(id => ({
-      type: 'agentMessage', id, text: 'Same answer', phase: 'final_answer',
-    })),
-  }], nextCursor: null }));
-  const events: CodexEvent[] = [];
-  const keys: string[] = [];
-  const codex = new Codex('/unused', (event, key) => { events.push(event); if (key) keys.push(key); }, server.url);
-  t.after(() => codex.close());
-  await codex.resume('s1', [], [legacy, legacy]);
-  assert.deepEqual(events, [legacy]);
-  assert.deepEqual(keys, ['s1:item:new']);
-});

@@ -37,12 +37,17 @@ export type CodexEvent = {
   message: string;
 };
 
+export class RestoreError extends Error {
+  constructor(readonly stage: 'connect' | 'history', cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
+
 export class Codex {
   private readonly sessions = new Map<string, { turnId: string | null; hasFinalAnswer: boolean }>();
   private readonly questions = new Map<string | number, { sessionId: string; questions: CodexQuestion[] }>();
   private connection?: Promise<Rpc>;
   private readonly delivered = new Set<string>();
-  private readonly legacyDelivered = new Map<string, number>();
   private readonly deferredTurns = new Set<string>();
   private readonly recovering = new Map<string, ServerMessage[]>();
   private closed = false;
@@ -94,20 +99,16 @@ export class Codex {
     return id;
   }
 
-  async resume(sessionId: string, delivered: Iterable<string> = [], legacy: CodexEvent[] = []): Promise<void> {
-    const rpc = await this.connect();
+  async resume(sessionId: string, delivered: Iterable<string> = []): Promise<void> {
     for (const id of delivered) this.delivered.add(id);
-    for (const event of legacy) {
-      if ('session_id' in event && event.session_id === sessionId) {
-        const key = this.legacyKey(event);
-        this.legacyDelivered.set(key, (this.legacyDelivered.get(key) ?? 0) + 1);
-      }
-    }
+    let stage: 'connect' | 'history' = 'connect';
     this.sessions.set(sessionId, { turnId: null, hasFinalAnswer: false });
     this.recovering.set(sessionId, []);
     try {
+      const rpc = await this.connect();
       const result = await rpc.request('thread/resume', { threadId: sessionId, excludeTurns: true });
       Assert(Type.Object({ thread: Type.Object({ id: Type.Literal(sessionId) }) }), result);
+      stage = 'history';
       let cursor: string | null = null;
       do {
         const page = await rpc.request('thread/turns/list', {
@@ -134,7 +135,7 @@ export class Codex {
       } while (cursor !== null);
     } catch (error) {
       this.sessions.delete(sessionId);
-      throw error;
+      throw new RestoreError(stage, error);
     } finally {
       const pending = this.recovering.get(sessionId) ?? [];
       this.recovering.delete(sessionId);
@@ -220,20 +221,8 @@ export class Codex {
     }
   }
 
-  private legacyKey(event: CodexEvent): string {
-    return JSON.stringify(event.type === 'codex_questions' ? event :
-      [event.type, event.session_id, event.message, event.type === 'codex_message' ? event.phase : null]);
-  }
-
   private deliver(event: CodexEvent, eventId?: string): void {
     if (eventId && this.delivered.has(eventId)) return;
-    const key = this.legacyKey(event);
-    const remaining = this.legacyDelivered.get(key) ?? 0;
-    if (eventId && remaining > 0) {
-      this.legacyDelivered.set(key, remaining - 1);
-      this.delivered.add(eventId);
-      return;
-    }
     this.onEvent(event, eventId);
     if (eventId) this.delivered.add(eventId);
   }
