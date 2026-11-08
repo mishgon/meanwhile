@@ -1,6 +1,8 @@
 # Meanwhile
 
-A terminal co-user for managing Codex sessions through one conversation.
+Meanwhile is one long-lived conversation for discussing and delegating unrelated
+activities to independent agents. The user can move on to another topic while
+agents work. This prototype uses Codex agents and a terminal interface.
 Built on pi's UI and agent loop. Worker sessions inherit Codex's configured sandbox and approval policy.
 If Codex requests permission from Meanwhile, the request is rejected: interactive
 approvals are not implemented yet.
@@ -25,13 +27,15 @@ remain enforced. pi settings, credentials and conversations live in `~/.meanwhil
 (override with `PI_CODING_AGENT_DIR`). Codex keeps its own credentials.
 
 For example: “Ask two agents to independently explain this repository's
-architecture, then compare their answers.” Launch Meanwhile from that repository.
+architecture, then compare their answers.” Specify the repository path in your request.
 
 ## How it works
 
 Meanwhile has three tools:
 
-- `create_codex_session`: create a Codex session in the launch directory.
+- `create_codex_session`: create a Codex session in an explicit `cwd`, or a fresh empty
+  directory under `~/.meanwhile/workspaces/` (`PI_CODING_AGENT_DIR` overrides the root).
+  Workspaces remain on disk after exit.
 - `send_to_codex_session`: start a turn or steer an active turn; return on acceptance.
 - `answer_codex_questions`: answer all questions in one pending Codex request.
 

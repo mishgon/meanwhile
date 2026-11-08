@@ -51,8 +51,8 @@ const chatRenderers: ToolRenderers = {
 };
 
 export function meanwhileExtension(
-  cwd: string,
-  createCodex = (onEvent: (event: CodexEvent) => void) => new Codex(cwd, onEvent),
+  agentDir: string,
+  createCodex = (onEvent: (event: CodexEvent) => void) => new Codex(agentDir, onEvent),
 ): ExtensionFactory {
   return (pi) => {
     let codex: Codex;
@@ -77,11 +77,15 @@ use send_to_codex_session to provide its task and relevant context.
 Returns {"session_id":"..."}.
 Creating a session does not start work.
 
-The agent starts in Meanwhile's launch directory and uses the local
+Pass cwd to work in an existing project directory. Without cwd, a new
+empty workspace is created for this session. Workspaces are retained
+after exit. The agent uses the local
 Codex configuration and permissions. Sessions created by this tool
 are accessible only during the current Meanwhile process.`,
-      parameters: Type.Object({}),
-      async execute() { return runTool(async () => ({ session_id: await codex.create() })); },
+      parameters: Type.Object({
+        cwd: Type.Optional(Type.String({ description: 'Absolute path to an existing local directory. Omit for a fresh empty workspace.' })),
+      }),
+      async execute(_id, { cwd }) { return runTool(async () => ({ session_id: await codex.create(cwd) })); },
     });
     pi.registerTool({
       ...chatRenderers,

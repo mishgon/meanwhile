@@ -1,3 +1,5 @@
+import { mkdir, mkdtemp, stat } from 'node:fs/promises';
+import { isAbsolute, join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Type, type Static } from 'typebox';
@@ -37,7 +39,7 @@ export class Codex {
   private closed = false;
 
   constructor(
-    private readonly cwd: string,
+    private readonly agentDir: string,
     private readonly onEvent: (event: CodexEvent) => void,
     private readonly url?: string,
   ) {}
@@ -66,9 +68,17 @@ export class Codex {
     });
   }
 
-  async create(): Promise<string> {
+  async create(cwd?: string): Promise<string> {
+    if (cwd !== undefined) {
+      if (!isAbsolute(cwd)) throw new Error('cwd must be an absolute path');
+      if (!(await stat(cwd)).isDirectory()) throw new Error('cwd must be a directory');
+    } else {
+      const root = join(this.agentDir, 'workspaces');
+      await mkdir(root, { recursive: true });
+      cwd = await mkdtemp(join(root, 'session-'));
+    }
     const rpc = await this.connect();
-    const result = await rpc.request('thread/start', { cwd: this.cwd });
+    const result = await rpc.request('thread/start', { cwd });
     Assert(Type.Object({ thread: Type.Object({ id: Type.String() }) }), result);
     const { thread: { id } } = result;
     this.sessions.set(id, { turnId: null, hasFinalAnswer: false });
