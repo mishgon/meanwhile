@@ -49,86 +49,10 @@ header {
 .message.user {
   margin-left: 40px;
   justify-self: end;
-}
-.message.user .message-content {
   padding: 13px 18px;
   border-radius: 18px;
   background: var(--panel);
   white-space: pre-wrap;
-}
-.message-actions {
-  display: flex;
-  gap: 4px;
-  padding-top: 6px;
-  min-height: 32px;
-}
-.user .message-actions {
-  justify-content: flex-end;
-}
-.message-actions button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 26px;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  opacity: 0;
-  pointer-events: none;
-}
-.message:hover .message-actions button,
-.message:focus-within .message-actions button,
-.reaction-trigger[data-selected='true'] {
-  opacity: 1;
-  pointer-events: auto;
-}
-.message-actions button:hover,
-.message-actions button[aria-pressed='true'] {
-  background: var(--panel);
-}
-.reaction-picker {
-  position: relative;
-}
-.reaction-options {
-  position: absolute;
-  z-index: 3;
-  bottom: 100%;
-  left: 0;
-  display: none;
-  gap: 4px;
-  padding: 5px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg);
-  box-shadow: 0 4px 16px #00000020;
-}
-.user .reaction-options {
-  left: auto;
-  right: 0;
-}
-.reaction-picker:hover .reaction-options,
-.reaction-picker:focus-within .reaction-options {
-  display: flex;
-}
-.reaction-options button {
-  width: 34px;
-  height: 32px;
-  font-size: 20px;
-}
-.reaction-trigger[data-selected='true'] svg,
-.reaction-symbol:empty {
-  display: none;
-}
-.message-actions svg {
-  width: 16px;
-  height: 16px;
-}
-.message-actions button[data-copied='true'] svg {
-  display: none;
-}
-.message-actions button[data-copied='true']::after {
-  content: '✓';
 }
 .message p:first-child {
   margin-top: 0;
