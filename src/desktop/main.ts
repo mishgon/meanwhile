@@ -1,0 +1,156 @@
+import { app, BrowserWindow, Menu, shell, utilityProcess, type UtilityProcess } from 'electron';
+import { homedir } from 'node:os';
+import { delimiter, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ipcMain } from 'electron';
+
+const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.meanwhile');
+app.setPath('userData', join(agentDir, 'electron'));
+
+const here = dirname(fileURLToPath(import.meta.url));
+let window: BrowserWindow | undefined;
+let backend: UtilityProcess | undefined;
+let state: unknown;
+let quitting = false;
+let stopped = false;
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => {
+    window?.show();
+    window?.focus();
+  });
+  app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', (event) => {
+    if (stopped || !backend) return;
+    event.preventDefault();
+    if (quitting) return;
+    quitting = true;
+    backend.postMessage({ type: 'close' });
+    setTimeout(() => {
+      backend?.kill();
+      stopped = true;
+      app.quit();
+    }, 5000).unref();
+  });
+  void app.whenReady().then(() => {
+    app.setName('Meanwhile');
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        {
+          label: 'Meanwhile',
+          submenu: [
+            { role: 'about' },
+            { type: 'separator' },
+            {
+              label: 'Open settings folder',
+              click: () => {
+                void shell.openPath(agentDir);
+              },
+            },
+            { type: 'separator' },
+            { role: 'hide' },
+            { role: 'hideOthers' },
+            { role: 'unhide' },
+            { type: 'separator' },
+            { role: 'quit' },
+          ],
+        },
+        { role: 'editMenu' },
+        {
+          label: 'View',
+          submenu: [
+            { role: 'resetZoom' },
+            { role: 'zoomIn' },
+            { role: 'zoomOut' },
+            { role: 'togglefullscreen' },
+          ],
+        },
+        { role: 'windowMenu' },
+      ]),
+    );
+    window = new BrowserWindow({
+      width: 850,
+      height: 860,
+      minWidth: 460,
+      minHeight: 400,
+      title: 'Meanwhile',
+      titleBarStyle: 'hiddenInset',
+      backgroundColor: '#faf9f6',
+      show: false,
+      webPreferences: {
+        preload: join(here, 'preload.cjs'),
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    window.once('ready-to-show', () => window?.show());
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    window.webContents.on('will-navigate', (event) => event.preventDefault());
+    window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
+      callback(false),
+    );
+    ipcMain.handle('chat', (event, command: unknown) => {
+      if (
+        event.sender !== window?.webContents ||
+        event.senderFrame !== window.webContents.mainFrame
+      )
+        return;
+      if (!command || typeof command !== 'object') return;
+      const value = command as { type?: unknown; text?: unknown; url?: unknown };
+      if (value.type === 'ready') return state;
+      if (
+        value.type === 'send' &&
+        typeof value.text === 'string' &&
+        value.text.trim() &&
+        value.text.length <= 100_000
+      ) {
+        if (quitting || !backend || stopped)
+          throw new Error('Meanwhile is not connected. Reopen the application.');
+        backend.postMessage({ type: 'send', text: value.text });
+      } else if (value.type === 'stop') backend?.postMessage({ type: 'stop' });
+      else if (value.type === 'link' && typeof value.url === 'string') {
+        const url = new URL(value.url);
+        if (url.protocol === 'https:' || url.protocol === 'http:')
+          void shell.openExternal(url.href);
+      }
+    });
+    backend = utilityProcess.fork(join(here, 'backend.js'), [], {
+      env: {
+        ...process.env,
+        PATH: [
+          join(homedir(), '.local/bin'),
+          '/opt/homebrew/bin',
+          '/usr/local/bin',
+          process.env.PATH ?? '',
+        ].join(delimiter),
+      },
+      stdio: 'pipe',
+      serviceName: 'Meanwhile agent',
+    });
+    backend.on('message', (message) => {
+      if (message?.type === 'closed') {
+        stopped = true;
+        backend?.kill();
+        app.quit();
+        return;
+      }
+      if (message?.type !== 'draft') state = message;
+      if (window && !window.isDestroyed()) window.webContents.send('chat-state', message);
+    });
+    backend.on('exit', () => {
+      stopped = true;
+      if (quitting) app.quit();
+      else {
+        state = {
+          type: 'error',
+          error: 'The agent process stopped. Reopen Meanwhile to resume the conversation.',
+        };
+        if (window && !window.isDestroyed()) window.webContents.send('chat-state', state);
+      }
+    });
+    backend.stderr?.on('data', (data) => process.stderr.write(data));
+    void window.loadFile(join(here, 'index.html'));
+  });
+}

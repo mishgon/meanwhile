@@ -1,0 +1,140 @@
+import type { ChatState, ChatMessage } from '../runtime.js';
+
+declare global {
+  interface Window {
+    meanwhile: {
+      ready(): Promise<Update | undefined>;
+      send(text: string): Promise<void>;
+      stop(): Promise<void>;
+      openLink(url: string): Promise<void>;
+      subscribe(callback: (state: Update) => void): () => void;
+    };
+    marked: { parse(text: string, options: { async: false }): string };
+    DOMPurify: { sanitize(html: string, options: object): string };
+  }
+}
+type Update =
+  | ({ type: 'state'; ready: boolean } & ChatState)
+  | { type: 'error'; error: string }
+  | { type: 'draft'; draft?: ChatMessage };
+const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const input = element<HTMLTextAreaElement>('input');
+const send = element<HTMLButtonElement>('send');
+const scroll = element('scroll');
+const messages = element('messages');
+const draft = element('draft');
+const pending = element('pending');
+const status = element('status');
+const error = element('error');
+let ready = false;
+let seen = false;
+
+function markdown(node: HTMLElement, text: string) {
+  node.innerHTML = window.DOMPurify.sanitize(window.marked.parse(text, { async: false }), {
+    USE_PROFILES: { html: true },
+    FORBID_TAGS: ['img', 'input', 'form', 'button', 'style'],
+    FORBID_ATTR: ['style'],
+  });
+}
+function showError(reason: unknown) {
+  error.textContent = reason instanceof Error ? reason.message : String(reason);
+  error.hidden = false;
+}
+function resize() {
+  input.style.height = 'auto';
+  input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
+  send.disabled = !ready || !input.value.trim();
+}
+function update(state: Update) {
+  seen = true;
+  if (state.type === 'draft') {
+    const follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
+    markdown(draft, state.draft?.text ?? '');
+    if (follow) scroll.scrollTop = scroll.scrollHeight;
+    return;
+  }
+  if (state.type === 'error') {
+    ready = false;
+    input.disabled = true;
+    resize();
+    showError(state.error);
+    status.textContent = 'Disconnected';
+    return;
+  }
+  const follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
+  const becameReady = !ready && state.ready;
+  ready = state.ready;
+  input.disabled = !ready;
+  element('welcome').hidden =
+    state.messages.length > 0 || !!state.draft || state.pending.length > 0;
+  state.messages.forEach((message, index) => {
+    let row = messages.children[index] as HTMLElement | undefined;
+    if (!row) {
+      row = document.createElement('article');
+      messages.append(row);
+    }
+    row.className = `message ${message.role}`;
+    // Leave completed DOM nodes intact so streaming does not disrupt text selection.
+    if (row.dataset.text !== message.text) {
+      row.dataset.text = message.text;
+      if (message.role === 'user') row.textContent = message.text;
+      else markdown(row, message.text);
+    }
+  });
+  while (messages.children.length > state.messages.length) messages.lastChild?.remove();
+  markdown(draft, state.draft?.text ?? '');
+  pending.replaceChildren(
+    ...state.pending.map((text) => {
+      const row = document.createElement('div');
+      row.className = 'message user';
+      row.textContent = text;
+      return row;
+    }),
+  );
+  status.textContent = !ready ? 'Restoring conversation…' : state.busy ? 'Thinking…' : '';
+  status.classList.toggle('busy', state.busy);
+  element('stop').hidden = !state.busy;
+  element('model').textContent = state.model;
+  error.hidden = !state.error;
+  error.textContent = state.error ?? '';
+  resize();
+  if (becameReady) input.focus();
+  if (follow) scroll.scrollTop = scroll.scrollHeight;
+}
+window.meanwhile.subscribe(update);
+void window.meanwhile
+  .ready()
+  .then((state) => {
+    if (state && !seen) update(state);
+  })
+  .catch(showError);
+input.addEventListener('input', resize);
+input.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    element<HTMLFormElement>('composer').requestSubmit();
+  }
+});
+element('composer').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!ready || !input.value.trim()) return;
+  const text = input.value;
+  input.value = '';
+  resize();
+  void window.meanwhile.send(text).catch((reason) => {
+    input.value = text + (input.value ? `\n${input.value}` : '');
+    resize();
+    showError(reason);
+  });
+  input.focus();
+});
+element('stop').addEventListener('click', () => {
+  void window.meanwhile.stop().catch(showError);
+});
+document.addEventListener('click', (event) => {
+  const link = (event.target as Element).closest('a');
+  if (link) {
+    event.preventDefault();
+    void window.meanwhile.openLink(link.href).catch(showError);
+  }
+});

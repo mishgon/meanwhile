@@ -1,5 +1,4 @@
-import type { ExtensionFactory, ToolRenderers } from '@earendil-works/pi-coding-agent';
-import { Text } from '@earendil-works/pi-tui';
+import type { ExtensionFactory } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import { Check } from 'typebox/value';
 import { Codex, type CodexEvent } from './codex.js';
@@ -39,17 +38,6 @@ async function runTool(action: () => Promise<unknown>) {
     return { ...result({ error: error instanceof Error ? error.message : String(error) }), isError: true };
   }
 }
-
-const invisible = { render: () => [] as string[], invalidate() {} };
-const chatRenderers: ToolRenderers = {
-  renderShell: 'self',
-  renderCall: () => invisible,
-  renderResult: (result, _options, theme, context) => {
-    if (!context.isError) return invisible;
-    const message = result.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n');
-    return new Text(theme.fg('error', message || 'An action failed.'), 0, 0);
-  },
-};
 
 const RESTORE_STATE = Type.Object({
   session_id: Type.String(),
@@ -127,7 +115,6 @@ export function meanwhileExtension(
     });
     pi.on('session_shutdown', async () => { await codex.close(); });
     pi.registerTool({
-      ...chatRenderers,
       name: 'create_codex_session', label: 'Create Codex session',
       description: `Create a separate conversation with a Codex agent.
 
@@ -159,7 +146,6 @@ not survive disconnection; send its task before leaving.`,
       },
     });
     pi.registerTool({
-      ...chatRenderers,
       name: 'send_to_codex_session', label: 'Send to Codex session',
       description: `Send a task or follow-up message to an existing Codex session.
 
@@ -189,7 +175,6 @@ agent needs, since it cannot see your conversation with the user.` }),
       },
     });
     pi.registerTool({
-      ...chatRenderers,
       name: 'answer_codex_questions', label: 'Answer Codex questions',
       description: `Respond to a structured clarification request received from Codex.
 

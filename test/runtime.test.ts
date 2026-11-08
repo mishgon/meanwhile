@@ -28,3 +28,32 @@ test('desktop transcript restores persisted conversation without starting a new 
   assert.deepEqual(chatState(resumed.session).messages, before);
   assert.equal(resumed.contexts.length, 0);
 });
+
+test('desktop SDK respects saved provider, model and reasoning settings', async t => {
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { openChat } = await import('../src/runtime.js');
+  const { close } = await import('./pi-fixture.js');
+  const dir = await mkdtemp(join(tmpdir(), 'meanwhile-desktop-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(join(dir, 'settings.json'), JSON.stringify({
+    defaultProvider: 'openai', defaultModel: 'gpt-6.1-sol', defaultThinkingLevel: 'low',
+  }));
+  const previousKey = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = 'test-only';
+  t.after(() => {
+    if (previousKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previousKey;
+  });
+  const { session, settingsManager } = await openChat(dir);
+  try {
+    assert.equal(session.model?.provider, 'openai');
+    assert.equal(session.model?.id, 'gpt-6.1-sol');
+    assert.equal(session.thinkingLevel, 'low');
+    assert.deepEqual(chatState(session).messages, []);
+  } finally {
+    await close(session);
+    await settingsManager.flush();
+  }
+});

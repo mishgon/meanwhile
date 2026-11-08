@@ -1,0 +1,238 @@
+:root {
+  color-scheme: light dark;
+  --bg: #faf9f6;
+  --fg: #222321;
+  --muted: #777871;
+  --panel: #efeee9;
+  --line: #deded7;
+  --error: #a33b32;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    15px/1.65 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+}
+header {
+  height: 70px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  -webkit-app-region: drag;
+  font-size: 14px;
+  font-weight: 600;
+}
+header img {
+  width: 30px;
+  mix-blend-mode: multiply;
+}
+#scroll {
+  overflow: auto;
+  flex: 1;
+  padding: 20px max(24px, calc((100% - 690px) / 2));
+  scroll-behavior: auto;
+}
+#welcome {
+  min-height: 65vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 22px;
+}
+#welcome img {
+  width: 110px;
+  mix-blend-mode: multiply;
+}
+h1 {
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.5px;
+}
+.message {
+  margin: 0 0 26px;
+  overflow-wrap: anywhere;
+}
+.message.user {
+  background: var(--panel);
+  padding: 13px 18px;
+  border-radius: 17px;
+  margin-left: 40px;
+  white-space: pre-wrap;
+  width: fit-content;
+  max-width: calc(100% - 40px);
+  justify-self: end;
+}
+.message p:first-child {
+  margin-top: 0;
+}
+.message p:last-child {
+  margin-bottom: 0;
+}
+.message h1,
+.message h2,
+.message h3 {
+  line-height: 1.35;
+  margin-top: 24px;
+  font-size: 1.15em;
+}
+.message pre {
+  padding: 14px;
+  overflow-x: auto;
+  background: var(--panel);
+  border-radius: 10px;
+}
+.message code {
+  font:
+    13px/1.6 ui-monospace,
+    SFMono-Regular,
+    monospace;
+}
+.message :not(pre) > code {
+  background: var(--panel);
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.message table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+th,
+td {
+  border: 1px solid var(--line);
+  padding: 8px;
+  text-align: left;
+}
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+blockquote {
+  border-left: 2px solid var(--line);
+  margin-left: 0;
+  padding-left: 16px;
+  color: var(--muted);
+}
+#pending {
+  opacity: 0.6;
+}
+footer {
+  padding: 12px max(24px, calc((100% - 690px) / 2)) 15px;
+}
+#composer {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+  display: flex;
+  align-items: flex-end;
+  padding: 10px;
+  gap: 8px;
+}
+#composer:focus-within {
+  border-color: var(--muted);
+}
+textarea {
+  flex: 1;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.5;
+  padding: 4px 5px;
+  max-height: 180px;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 0;
+}
+#send {
+  border-radius: 50%;
+  background: var(--fg);
+  color: var(--bg);
+  width: 32px;
+  height: 32px;
+  font-size: 22px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+button:focus-visible {
+  outline: 2px solid var(--muted);
+  outline-offset: 3px;
+}
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 26px;
+  font-size: 11px;
+  color: var(--muted);
+  padding: 3px 4px 0;
+}
+#model {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#stop {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+  text-decoration: underline;
+}
+#error {
+  color: var(--error);
+  font-size: 13px;
+  margin: 0 4px 10px;
+  white-space: pre-wrap;
+}
+[hidden],
+#draft:empty {
+  display: none !important;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1c1a;
+    --fg: #ecece7;
+    --muted: #999b92;
+    --panel: #292a27;
+    --line: #3e403a;
+    --error: #f39185;
+  }
+  header img,
+  #welcome img {
+    filter: invert(1);
+    mix-blend-mode: screen;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #status.busy {
+    animation: pulse 1.8s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    50% {
+      opacity: 0.5;
+    }
+  }
+}
