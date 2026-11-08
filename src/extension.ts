@@ -103,7 +103,9 @@ Pass cwd to work in an existing project directory. Without cwd, a new
 empty workspace is created for this session. Workspaces are retained
 after exit. The agent uses the local
 Codex configuration and permissions. Sessions created by this tool
-are restored when this Meanwhile conversation is resumed.`,
+are restored when this Meanwhile conversation is resumed, provided
+Codex has saved their history. An empty session with no messages may
+not survive disconnection; send its task before leaving.`,
       parameters: Type.Object({
         cwd: Type.Optional(Type.String({ description: 'Absolute path to an existing local directory. Omit for a fresh empty workspace.' })),
       }),

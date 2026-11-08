@@ -56,7 +56,9 @@ normal project context. Native pi commands remain available to the user.
 Meanwhile connects to Codex's local daemon over a Unix WebSocket. It starts the daemon
 if needed and only disconnects on exit. New Codex session IDs are saved in the pi conversation. Resuming that conversation
 reattaches to its workers without starting their tasks again or changing their
-directories. Older conversations without these saved IDs cannot restore workers.
+directories. Codex may not retain an empty session before its first message;
+restoring such a session reports an error rather than silently replacing it.
+Older conversations without these saved IDs cannot restore workers.
 Completed turns missed while disconnected are read from Codex history on resume.
 Message IDs stored in the pi transcript prevent duplicate delivery. Active turns
 continue streaming; their earlier messages are recovered when the turn completes.
