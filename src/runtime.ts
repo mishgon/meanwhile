@@ -21,43 +21,19 @@ export function chatMessage(value: unknown): ChatMessage | undefined {
   if (text) return { role: message.role, text };
 }
 
-export type Reaction = '❤️' | '💩';
-
-export interface SavedMessage extends ChatMessage {
-  id: string;
-  reaction?: Reaction;
-}
-
 export interface ChatState {
-  messages: SavedMessage[];
+  messages: ChatMessage[];
   pending: readonly string[];
   draft?: ChatMessage;
   busy: boolean;
   error?: string;
 }
 
-export function reactToMessage(session: AgentSession, messageId: string, reaction: Reaction | null) {
-  const entry = session.sessionManager.getBranch().find(entry => entry.id === messageId);
-  if (entry?.type !== 'message' || !chatMessage(entry.message)) {
-    throw new Error('Message not found in this conversation.');
-  }
-  session.sessionManager.appendCustomEntry('message_reaction', { messageId, reaction });
-}
-
 export function chatState(session: AgentSession): ChatState {
-  const branch = session.sessionManager.getBranch();
-  const reactions = new Map<string, Reaction>();
-  for (const entry of branch) {
-    if (entry.type !== 'custom' || entry.customType !== 'message_reaction') continue;
-    const data = entry.data as { messageId?: unknown; reaction?: unknown } | undefined;
-    if (typeof data?.messageId !== 'string') continue;
-    if (data.reaction === '❤️' || data.reaction === '💩') reactions.set(data.messageId, data.reaction);
-    else if (data.reaction === null) reactions.delete(data.messageId);
-  }
   return {
-    messages: branch.flatMap(entry => {
+    messages: session.sessionManager.getBranch().flatMap(entry => {
       const message = entry.type === 'message' ? chatMessage(entry.message) : undefined;
-      return message ? [{ ...message, id: entry.id, reaction: reactions.get(entry.id) }] : [];
+      return message ? [message] : [];
     }),
     pending: session.getSteeringMessages(),
     busy: session.isStreaming,

@@ -37,8 +37,7 @@ Previous terminal conversations remain on disk but are not imported into this
 new desktop conversation. The application menu opens the settings folder.
 
 Enter sends; Shift+Enter inserts a newline. Text can be selected and copied
-normally. Hover over a message to copy its original text or react with ❤️ / 💩.
-Reactions are saved with the conversation and are not sent to the model. New messages can be sent while Meanwhile or its workers are running.
+normally. New messages can be sent while Meanwhile or its workers are running.
 **Stop reply** interrupts Meanwhile, not the Codex workers. Closing the window or
 quitting disconnects Meanwhile; workers may continue in the Codex daemon. Reopen
 the app to resume the conversation and collect new reports.

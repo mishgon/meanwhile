@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chatMessage, chatState, reactToMessage } from '../src/runtime.js';
+import { chatMessage, chatState } from '../src/runtime.js';
 import { createPi, settled } from './pi-fixture.js';
 
 test('chat displays only user and assistant text, excluding hidden agent events and reasoning', () => {
@@ -56,39 +56,4 @@ test('desktop SDK respects saved provider, model and reasoning settings', async 
     await close(session);
     await settingsManager.flush();
   }
-});
-
-
-test('reactions persist by message ID without entering model context or starting a turn', async t => {
-  const fixture = await createPi(t);
-  const first = await fixture.open();
-  await first.session.bindExtensions({});
-  await first.session.prompt('Hello');
-  const id = chatState(first.session).messages[1].id;
-  reactToMessage(first.session, id, '❤️');
-  assert.equal(chatState(first.session).messages[1].reaction, '❤️');
-  assert.equal(first.contexts.length, 1);
-  assert.equal(chatState(first.session).messages.length, 2);
-  reactToMessage(first.session, id, '💩');
-  const file = first.session.sessionManager.getSessionFile()!;
-  const resumed = await fixture.open({ file });
-  await resumed.session.bindExtensions({});
-  assert.equal(chatState(resumed.session).messages[1].id, id);
-  assert.equal(chatState(resumed.session).messages[1].reaction, '💩');
-  await resumed.session.prompt('Continue');
-  assert.ok(!resumed.contexts[0].includes('message_reaction'));
-  assert.ok(!resumed.contexts[0].includes('💩'));
-  reactToMessage(resumed.session, id, null);
-  const reopened = await fixture.open({ file });
-  assert.equal(chatState(reopened.session).messages[1].reaction, undefined);
-});
-
-test('reactions cannot target missing messages or hidden metadata', async t => {
-  const fixture = await createPi(t);
-  const { session } = await fixture.open();
-  const hidden = session.sessionManager.appendCustomEntry('internal', {});
-  const count = session.sessionManager.getBranch().length;
-  assert.throws(() => reactToMessage(session, 'missing', '❤️'), /Message not found/);
-  assert.throws(() => reactToMessage(session, hidden, '💩'), /Message not found/);
-  assert.equal(session.sessionManager.getBranch().length, count);
 });
