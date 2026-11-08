@@ -9,15 +9,22 @@ test('thinking follows the reply lifecycle and stop remains usable during genera
   t.after(() => dom.window.close());
   const { window } = dom;
   let receive: (state: unknown) => void = () => {};
+  let queuedReceive: (state: unknown) => void = () => {};
+  let frame: FrameRequestCallback | undefined;
+  const flush = () => { const callback = frame; frame = undefined; callback?.(0); };
   let stops = 0;
   const sent: string[] = [];
   Object.assign(window, {
     ResizeObserver: class { observe() {} },
+    requestAnimationFrame: (callback: FrameRequestCallback) => { frame = callback; return 1; },
     marked: { parse: (text: string) => text },
     DOMPurify: { sanitize: (html: string) => html },
     meanwhile: {
       ready: async () => undefined,
-      subscribe: (callback: typeof receive) => { receive = callback; },
+      subscribe: (callback: typeof receive) => {
+        queuedReceive = callback;
+        receive = state => { callback(state); flush(); };
+      },
       stop: async () => { stops++; },
       send: async (text: string) => { sent.push(text); },
     },
@@ -63,6 +70,9 @@ test('thinking follows the reply lifecycle and stop remains usable during genera
 
   receive({ type: 'draft', draft: { role: 'assistant', text: 'Hello' } });
   assert.equal(draft.textContent, 'Hello');
+  const textNode = draft.firstChild;
+  receive({ type: 'draft', draft: { role: 'assistant', text: 'Hello' } });
+  assert.equal(draft.firstChild, textNode);
   assert.equal(thinking.hidden, true);
   assert.equal(action.disabled, false);
   assert.equal(action.getAttribute('aria-label'), 'Stop reply');
@@ -92,5 +102,17 @@ test('thinking follows the reply lifecycle and stop remains usable during genera
   assert.equal(window.document.getElementById('error')!.hidden, true);
   receive({ ...stopped, messages: [{ role: 'assistant', text: '', stopped: true }] });
   assert.equal(window.document.getElementById('messages')!.textContent, 'You stopped');
+
+  receive({ type: 'state', ready: true, busy: true, messages: [], pending: ['Queued'] });
+  const pending = window.document.getElementById('pending')!;
+  queuedReceive({ type: 'state', ready: true, busy: true, messages: [], pending: [] });
+  assert.equal(pending.textContent, 'Queued');
+  queuedReceive({
+    type: 'state', ready: true, busy: true, pending: [],
+    messages: [{ role: 'user', text: 'Queued' }],
+  });
+  flush();
+  assert.equal(pending.textContent, '');
+  assert.equal(window.document.getElementById('messages')!.textContent, 'Queued');
 
 });
