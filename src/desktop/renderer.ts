@@ -124,7 +124,12 @@ let frame: number | undefined;
 let updates: Update[] = [];
 function enqueue(state: Update) {
   seen = true;
-  updates.push(state);
+  // Keep only the newest snapshot/draft while animation frames are paused in the background.
+  if (state.type === 'state') updates = [state];
+  else {
+    updates = updates.filter(previous => previous.type !== state.type);
+    updates.push(state);
+  }
   frame ??= requestAnimationFrame(() => {
     frame = undefined;
     const batch = updates;
