@@ -32,6 +32,10 @@ let seen = false;
 let busy = false;
 
 function markdown(node: HTMLElement, text: string) {
+  if (node === draft) {
+    if (node.dataset.markdown === text) return;
+    node.dataset.markdown = text;
+  }
   node.innerHTML = window.DOMPurify.sanitize(window.marked.parse(text, { async: false }), {
     USE_PROFILES: { html: true },
     FORBID_TAGS: ['img', 'input', 'form', 'button', 'style'],
@@ -116,11 +120,23 @@ function update(state: Update) {
   if (becameReady) input.focus();
   if (follow) scroll.scrollTop = scroll.scrollHeight;
 }
-window.meanwhile.subscribe(update);
+let frame: number | undefined;
+let updates: Update[] = [];
+function enqueue(state: Update) {
+  seen = true;
+  updates.push(state);
+  frame ??= requestAnimationFrame(() => {
+    frame = undefined;
+    const batch = updates;
+    updates = [];
+    for (const next of batch) update(next);
+  });
+}
+window.meanwhile.subscribe(enqueue);
 void window.meanwhile
   .ready()
   .then((state) => {
-    if (state && !seen) update(state);
+    if (state && !seen) enqueue(state);
   })
   .catch(showError);
 input.addEventListener('input', resize);
