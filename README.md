@@ -2,77 +2,78 @@
 
 Meanwhile is one long-lived conversation for discussing and delegating unrelated
 activities to independent agents. The user can move on to another topic while
-agents work. This prototype uses Codex agents and a terminal interface.
-Built on pi's UI and agent loop. Worker sessions inherit Codex's configured sandbox and approval policy.
-If Codex requests permission from Meanwhile, the request is rejected: interactive
-approvals are not implemented yet.
+agents work. This prototype is a macOS desktop chat built with Electron and pi's
+agent SDK. Codex workers run independently of the window.
 
 ## Run
 
-Requires Node.js 22.19+ and Codex CLI 0.166.0 with a signed-in account.
+Development requires Node.js 22.19+ and an installed, signed-in Codex CLI
+(0.166.0 or later). The coordinator currently reuses the model settings and
+credentials from the previous prototype in `~/.meanwhile`; account setup and
+model selection inside the app are not implemented yet. Codex keeps its own
+credentials.
 
 ```sh
 npm ci
-npm run build
-npm link
-meanwhile
+npm start
 ```
 
-In Meanwhile, use `/login` and select OpenAI → Sign in with ChatGPT to use your
-ChatGPT subscription. Meanwhile uses your saved pi model and reasoning settings.
-Override them with pi flags, for example
-`meanwhile --model gpt-6.1-sol --thinking high`, or use `--provider` and `--model`
-together for another provider. The coordinator tool and context restrictions
-remain enforced. pi settings, credentials and conversations live in `~/.meanwhile`
-(override with `PI_CODING_AGENT_DIR`). Codex keeps its own credentials.
+To build a standalone application on your Mac:
+
+```sh
+npm run package
+open release/Meanwhile-darwin-arm64/Meanwhile.app
+```
+
+Use `darwin-x64` instead on an Intel Mac. The application includes its own runtime;
+it does not need Node.js installed. Codex CLI is still required. The local build
+is not notarized for public distribution.
+
+The chat automatically resumes on launch. Its history lives under
+`~/.meanwhile/sessions/`, associated with the fixed `~/.meanwhile/desktop` directory.
+That directory is an application location, not a worker's project directory.
+`PI_CODING_AGENT_DIR` overrides the data root when launching from a shell.
+Previous terminal conversations remain on disk but are not imported into this
+new desktop conversation. The application menu opens the settings folder.
+
+Enter sends; Shift+Enter inserts a newline. Text can be selected and copied
+normally. New messages can be sent while Meanwhile or its workers are running.
+**Stop reply** interrupts Meanwhile, not the Codex workers. Closing the window or
+quitting disconnects Meanwhile; workers may continue in the Codex daemon. Reopen
+the app to resume the conversation and collect new reports.
 
 For example: “Ask two agents to independently explain this repository's
-architecture, then compare their answers.” Specify the repository path in your request.
+architecture, then compare their answers.” Include the repository path.
 
 ## How it works
 
+The renderer displays user and assistant text, formatted as sanitized Markdown.
+Tool calls, reasoning and raw worker reports stay out of the UI. A sandboxed
+preload exposes a small IPC interface; the pi session runs in a separate Electron
+utility process. It uses pi's persistence, model streaming, steering and extension
+APIs. There is no separate conversation database or custom model loop.
+
 Meanwhile has three tools:
 
-- `create_codex_session`: create a Codex session in an explicit `cwd`, or a fresh empty
-  directory under `~/.meanwhile/workspaces/` (`PI_CODING_AGENT_DIR` overrides the root).
-  Workspaces remain on disk after exit.
-- `send_to_codex_session`: start a turn or steer an active turn; return on acceptance.
-- `answer_codex_questions`: answer all questions in one pending Codex request.
+- `create_codex_session`: create a Codex session in an explicit `cwd`, or a fresh
+  empty directory under `~/.meanwhile/workspaces/`. Workspaces survive exit.
+- `send_to_codex_session`: start or steer a turn; return on acceptance.
+- `answer_codex_questions`: answer all questions in a pending Codex request.
 
-Tool calls and successful results are hidden in the terminal chat, including
-expanded view. Errors remain visible. The model and saved transcript still receive
-the complete tool results.
+Worker messages arrive as hidden pi custom messages. They steer an active run or
+start a new one when Meanwhile is idle. The model has no file or shell tools;
+project instructions, skills, MCP and other extensions are not loaded into it.
+Codex workers use their own project context and configured sandbox policy.
 
-Agent messages and errors arrive as hidden JSON custom messages through pi. They
-steer Meanwhile during a run or start a new run when it is idle. User messages
-use pi's native input and steering. Meanwhile can discuss another task while
-workers run and report their results without waiting for another user message.
-Escape interrupts Meanwhile's current run, not the Codex workers.
+On resume, Meanwhile reattaches to saved worker IDs and catches up on their
+history. Saved message IDs prevent duplicate delivery. Without new reports or
+changed restoration errors, opening the conversation does not call the model.
+A history-read failure leaves the attached worker usable and retries next time.
+A live connection failure currently requires restarting Meanwhile.
 
-The model has no file or shell tools. Project instructions, skills, MCP and other
-extensions are not automatically loaded into Meanwhile. Codex workers use their
-normal project context. Native pi commands remain available to the user.
-
-Meanwhile connects to Codex's local daemon over a Unix WebSocket. It starts the daemon
-if needed and only disconnects on exit. New Codex session IDs are saved in the pi conversation. Resuming that conversation
-reattaches to its workers without starting their tasks again or changing their
-directories. Codex may not retain an empty session before its first message;
-restoring such a session reports an error rather than silently replacing it.
-Older conversations without these saved IDs cannot restore workers.
-On resume, Meanwhile attaches to workers and reads their history, buffering live
-notifications during synchronization. A history-read failure leaves an attached
-worker usable and is retried on the next open. Startup reports and new restoration
-errors are collected before starting a single coordinator run; with no new events,
-opening the conversation does not call the model.
-Message IDs stored in the pi transcript prevent duplicate delivery. Conversation
-formats from earlier versions are not supported; start a new conversation after
-a format change. Active turns
-continue streaming; their earlier messages are recovered when the turn completes.
-Automatic reconnection after a live connection failure is not implemented yet. Clarification questions are delivered to
-Meanwhile, which can answer them or ask the user for a decision. Replies are sent
-once; the protocol does not acknowledge their acceptance. Permission requests
-are rejected and reported; granting permissions and interrupting workers are not
-implemented yet. macOS/Linux only.
+Worker permission requests are rejected and reported; granting permissions,
+interrupting workers, SSH hosts and recovery of old conversation formats are not
+implemented. Codex may not retain empty sessions before their first message.
 
 ## Development
 
@@ -82,8 +83,9 @@ npm test
 npm run build
 ```
 
-Tests use a local mock Codex server and pi's real resource loader; no model login
-is required. CI runs the same checks. `npm start` runs the TypeScript source.
+Tests use a local mock Codex server and pi's real SDK without a model login.
+CI runs the same checks. `npm start` builds and launches Electron; the linked
+`meanwhile` command also opens the desktop application after a build.
 
 The [selected logo](design/logo/SELECTION.md) and its original artwork are preserved
 in `design/logo/`.

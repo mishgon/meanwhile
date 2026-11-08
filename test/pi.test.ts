@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SessionManager, ToolExecutionComponent } from '@earendil-works/pi-coding-agent';
-import type { TUI } from '@earendil-works/pi-tui';
+import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { systemPrompt } from '../src/extension.js';
 import { close, createPi, settled } from './pi-fixture.js';
 
 const answer = (id: string, text: string) => ({ type: 'agentMessage', id, text, phase: 'final_answer' });
 
-test('tool calls stay hidden and the coordinator does not load project context', async t => {
+test('the coordinator exposes only its tools and does not load project context', async t => {
   const fixture = await createPi(t);
   const { session, loader } = await fixture.open();
   assert.deepEqual(session.getActiveToolNames().sort(), ['answer_codex_questions', 'create_codex_session', 'send_to_codex_session']);
@@ -16,23 +15,7 @@ test('tool calls stay hidden and the coordinator does not load project context',
   assert.ok(!session.systemPrompt.includes('You are a coding assistant'));
   const tools = loader.getExtensions().extensions.flatMap(extension => [...extension.tools.values()]);
   assert.equal(tools.length, 3);
-  for (const { definition } of tools) {
-    const row = new ToolExecutionComponent(definition.name, 'call-1', { session_id: 'private-id' },
-      {}, definition, { requestRender() {} } as TUI, fixture.cwd);
-    assert.deepEqual(row.render(80), []);
-    row.setArgsComplete();
-    row.markExecutionStarted();
-    assert.deepEqual(row.render(80), []);
-    row.updateResult({ content: [{ type: 'text', text: 'raw agent report' }], isError: false });
-    for (const expanded of [false, true]) {
-      row.setExpanded(expanded);
-      assert.deepEqual(row.render(40), []);
-      assert.deepEqual(row.render(120), []);
-    }
-    row.updateResult({ content: [{ type: 'text', text: 'Codex disconnected' }], isError: true });
-    assert.match(row.render(80).join('\n'), /Codex disconnected/);
-    assert.ok(!row.render(80).join('\n').includes('private-id'));
-  }
+
 });
 
 test('creating a worker persists its ID in the conversation', { timeout: 5000 }, async t => {
