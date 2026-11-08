@@ -16,5 +16,5 @@ const enforced = [
 const launchArgs = separator < 0 ? [...args, ...enforced]
   : [...args.slice(0, separator), ...enforced, ...args.slice(separator)];
 await main(launchArgs, {
-  extensionFactories: [{ name: 'meanwhile', factory: meanwhileExtension(process.cwd()) }],
+  extensionFactories: [{ name: 'meanwhile', factory: meanwhileExtension(process.env.PI_CODING_AGENT_DIR) }],
 });

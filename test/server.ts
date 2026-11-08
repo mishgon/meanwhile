@@ -6,7 +6,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 interface ClientMessage {
   id?: string | number;
   method?: string;
-  params?: { threadId?: string; expectedTurnId?: string; sandbox?: string };
+  params?: { cwd?: string; threadId?: string; expectedTurnId?: string; sandbox?: string };
   result?: unknown;
   error?: { code: number };
 }

@@ -14,8 +14,8 @@ test('delivers messages, tracks turns, and reports failures without duplicate co
     if (event.type === 'codex_error' && event.message.includes('disconnected')) disconnected();
   }, server.url);
   t.after(() => codex.close());
-  const first = await codex.create();
-  const second = await codex.create();
+  const first = await codex.create('/tmp');
+  const second = await codex.create('/tmp');
   const settings = server.requests.find(r => r.method === 'thread/start')!.params!;
   for (const override of ['sandbox', 'approvalPolicy', 'approvalsReviewer']) {
     assert.equal(Object.hasOwn(settings, override), false);
@@ -57,11 +57,11 @@ test('closed clients ignore late events and cannot reconnect', async (t) => {
   const server = await createServer(t);
   const events: CodexEvent[] = [];
   const codex = new Codex('/workspace', event => events.push(event), server.url);
-  const id = await codex.create();
+  const id = await codex.create('/tmp');
   server.notify('item/completed', { threadId: id, item: { type: 'agentMessage', text: 'late' } });
   await codex.close();
   assert.deepEqual(events, []);
-  await assert.rejects(codex.create(), /closed/);
+  await assert.rejects(codex.create('/tmp'), /closed/);
 });
 
 test('answers complete requests once and rejects wrong, resolved, and disconnected requests', { timeout: 5000 }, async (t) => {
@@ -69,8 +69,8 @@ test('answers complete requests once and rejects wrong, resolved, and disconnect
   const events: CodexEvent[] = [];
   const codex = new Codex('/workspace', event => events.push(event), server.url);
   t.after(() => codex.close());
-  const first = await codex.create();
-  const second = await codex.create();
+  const first = await codex.create('/tmp');
+  const second = await codex.create('/tmp');
   await codex.send(first, 'start');
   const questions = ['scope', 'style'].map(id => ({
     id, header: id, question: `Choose ${id}`, isOther: true, isSecret: false,
@@ -115,8 +115,8 @@ test('a failed initial connection can be retried without recreating the client',
   const codex = new Codex('/workspace', () => {}, server.url);
   t.after(() => codex.close());
   t.mock.method(Rpc, 'connect', async () => { throw new Error('Temporary startup failure'); }, { times: 1 });
-  await assert.rejects(codex.create(), /Temporary startup failure/);
-  assert.equal(await codex.create(), 's1');
+  await assert.rejects(codex.create('/tmp'), /Temporary startup failure/);
+  assert.equal(await codex.create('/tmp'), 's1');
 });
 
 test('malformed agent messages are rejected at the protocol boundary', async (t) => {
@@ -125,11 +125,41 @@ test('malformed agent messages are rejected at the protocol boundary', async (t)
   const failure = new Promise<CodexEvent>((resolve) => { report = resolve; });
   const codex = new Codex('/workspace', report, server.url);
   t.after(() => codex.close());
-  const id = await codex.create();
+  const id = await codex.create('/tmp');
   server.notify('item/completed', { threadId: id, item: { type: 'agentMessage', text: 123 } });
   const event = await failure;
   assert.equal(event.type, 'codex_error');
   assert.ok(event.type === 'codex_error');
   assert.match(event.message, /Failed to handle Codex item\/completed/);
   await assert.rejects(codex.send(id, 'hello'), /closed/);
+});
+
+test('creates isolated empty workspaces or uses a validated explicit directory', async (t) => {
+  const { mkdtemp, readdir, rm, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const root = await mkdtemp(join(tmpdir(), 'meanwhile-workspaces-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const server = await createServer(t);
+  const codex = new Codex(root, () => {}, server.url);
+  t.after(() => codex.close());
+  await codex.create();
+  await codex.create();
+  const paths = server.requests.filter(r => r.method === 'thread/start').map(r => r.params!.cwd!);
+  assert.notEqual(paths[0], paths[1]);
+  for (const path of paths) {
+    assert.ok(path.startsWith(join(root, 'workspaces', 'session-')));
+    assert.deepEqual(await readdir(path), []);
+  }
+  await codex.create(root);
+  assert.equal(server.requests.at(-1)!.params!.cwd, root);
+  const file = join(root, 'file');
+  await writeFile(file, '');
+  const count = server.requests.length;
+  await assert.rejects(codex.create('relative'), /absolute/);
+  await assert.rejects(codex.create(file), /directory/);
+  await assert.rejects(codex.create(join(root, 'missing')), /ENOENT/);
+  assert.equal(server.requests.length, count);
+  await codex.close();
+  for (const path of paths) assert.deepEqual(await readdir(path), []);
 });
