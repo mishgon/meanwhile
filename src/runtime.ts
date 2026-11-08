@@ -1,0 +1,61 @@
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  createAgentSession, DefaultResourceLoader, SessionManager, SettingsManager,
+  type AgentSession,
+} from '@earendil-works/pi-coding-agent';
+import { meanwhileExtension, systemPrompt } from './extension.js';
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export function chatMessage(value: unknown): ChatMessage | undefined {
+  if (!value || typeof value !== 'object') return;
+  const message = value as { role?: unknown; content?: unknown };
+  if (message.role !== 'user' && message.role !== 'assistant') return;
+  const text = typeof message.content === 'string' ? message.content :
+    Array.isArray(message.content) ? message.content.flatMap(part =>
+      part?.type === 'text' && typeof part.text === 'string' ? [part.text] : []).join('\n') : '';
+  if (text) return { role: message.role, text };
+}
+
+export interface ChatState {
+  messages: ChatMessage[];
+  pending: readonly string[];
+  draft?: ChatMessage;
+  busy: boolean;
+  model: string;
+  error?: string;
+}
+
+export function chatState(session: AgentSession): ChatState {
+  return {
+    messages: session.sessionManager.getBranch().flatMap(entry => {
+      const message = entry.type === 'message' ? chatMessage(entry.message) : undefined;
+      return message ? [message] : [];
+    }),
+    pending: session.getSteeringMessages(),
+    busy: session.isStreaming,
+    model: `${session.model?.name ?? 'No model selected'} · ${session.thinkingLevel}`,
+  };
+}
+
+export async function openChat(agentDir: string) {
+  const cwd = join(agentDir, 'desktop');
+  await mkdir(cwd, { recursive: true });
+  const settingsManager = SettingsManager.create(cwd, agentDir);
+  const resourceLoader = new DefaultResourceLoader({
+    cwd, agentDir, settingsManager, noExtensions: true, noSkills: true,
+    noPromptTemplates: true, noContextFiles: true, systemPrompt,
+    extensionFactories: [meanwhileExtension(agentDir)],
+  });
+  await resourceLoader.reload();
+  const { session } = await createAgentSession({
+    cwd, agentDir, settingsManager, resourceLoader,
+    sessionManager: SessionManager.continueRecent(cwd),
+    tools: ['create_codex_session', 'send_to_codex_session', 'answer_codex_questions'],
+  });
+  return { session, settingsManager };
+}
