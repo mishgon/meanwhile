@@ -45,7 +45,13 @@ function showError(reason: unknown) {
 function resize() {
   input.style.height = 'auto';
   input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
-  send.disabled = !ready || !input.value.trim();
+  const stopping = ready && busy && !input.value.trim();
+  send.type = stopping ? 'button' : 'submit';
+  send.dataset.action = stopping ? 'stop' : 'send';
+  send.textContent = stopping ? '' : '↑';
+  send.setAttribute('aria-label', stopping ? 'Stop reply' : 'Send message');
+  send.title = stopping ? 'Stop reply' : 'Send message';
+  send.disabled = !ready || (!busy && !input.value.trim());
 }
 function update(state: Update) {
   seen = true;
@@ -58,13 +64,12 @@ function update(state: Update) {
   }
   if (state.type === 'error') {
     ready = false;
+    busy = false;
     input.disabled = true;
     resize();
     showError(state.error);
     status.textContent = 'Disconnected';
-    busy = false;
     thinking.hidden = true;
-    element('stop').hidden = true;
     return;
   }
   const follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
@@ -98,7 +103,6 @@ function update(state: Update) {
     }),
   );
   status.textContent = !ready ? 'Restoring conversation…' : '';
-  element('stop').hidden = !state.busy;
   error.hidden = !state.error;
   error.textContent = state.error ?? '';
   resize();
@@ -141,8 +145,10 @@ element('composer').addEventListener('submit', (event) => {
   });
   input.focus();
 });
-element('stop').addEventListener('click', () => {
-  void window.meanwhile.stop().catch(showError);
+send.addEventListener('click', () => {
+  if (ready && busy && !input.value.trim()) {
+    void window.meanwhile.stop().catch(showError);
+  }
 });
 document.addEventListener('click', (event) => {
   const link = (event.target as Element).closest('a');

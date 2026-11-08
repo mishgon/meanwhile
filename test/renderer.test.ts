@@ -10,6 +10,7 @@ test('thinking follows the reply lifecycle and stop remains usable during genera
   const { window } = dom;
   let receive: (state: unknown) => void = () => {};
   let stops = 0;
+  const sent: string[] = [];
   Object.assign(window, {
     ResizeObserver: class { observe() {} },
     marked: { parse: (text: string) => text },
@@ -18,6 +19,7 @@ test('thinking follows the reply lifecycle and stop remains usable during genera
       ready: async () => undefined,
       subscribe: (callback: typeof receive) => { receive = callback; },
       stop: async () => { stops++; },
+      send: async (text: string) => { sent.push(text); },
     },
   });
   const script = ts.transpileModule(readFileSync('src/desktop/renderer.ts', 'utf8'), {
@@ -27,37 +29,55 @@ test('thinking follows the reply lifecycle and stop remains usable during genera
   await Promise.resolve();
   const thinking = window.document.getElementById('thinking')!;
   const draft = window.document.getElementById('draft')!;
-  const stop = window.document.getElementById('stop')!;
+  const action = window.document.getElementById('send') as HTMLButtonElement;
+  const input = window.document.getElementById('input') as HTMLTextAreaElement;
   const state = (busy: boolean) => receive({
     type: 'state', ready: true, messages: [], pending: [], busy,
   });
 
   state(false);
   assert.equal(thinking.hidden, true);
-  assert.equal(stop.hidden, true);
+  assert.equal(action.disabled, true);
+  assert.equal(action.getAttribute('aria-label'), 'Send message');
   state(true);
   assert.equal(thinking.hidden, false);
   assert.equal(thinking.parentElement?.id, 'scroll');
   assert.equal(draft.nextElementSibling, thinking);
   assert.equal(window.document.getElementById('status')!.textContent, '');
-  assert.equal(stop.hidden, false);
-  stop.click();
+  assert.equal(action.disabled, false);
+  assert.equal(action.getAttribute('aria-label'), 'Stop reply');
+  action.click();
   assert.equal(stops, 1);
+  input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  assert.equal(stops, 1);
+  input.value = 'Next task';
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(action.getAttribute('aria-label'), 'Send message');
+  assert.equal(action.type, 'submit');
+  action.click();
+  assert.deepEqual(sent, ['Next task']);
+  assert.equal(stops, 1);
+  assert.equal(input.value, '');
+  assert.equal(action.getAttribute('aria-label'), 'Stop reply');
+  assert.equal(action.type, 'button');
 
   receive({ type: 'draft', draft: { role: 'assistant', text: 'Hello' } });
   assert.equal(draft.textContent, 'Hello');
   assert.equal(thinking.hidden, true);
-  assert.equal(stop.hidden, false);
+  assert.equal(action.disabled, false);
+  assert.equal(action.getAttribute('aria-label'), 'Stop reply');
   receive({ type: 'draft' });
   assert.equal(thinking.hidden, false);
   state(false);
   assert.equal(thinking.hidden, true);
-  assert.equal(stop.hidden, true);
+  assert.equal(action.disabled, true);
+  assert.equal(action.getAttribute('aria-label'), 'Send message');
 
   state(true);
   receive({ type: 'error', error: 'Connection lost' });
   assert.equal(thinking.hidden, true);
-  assert.equal(stop.hidden, true);
+  assert.equal(action.disabled, true);
+  assert.equal(action.getAttribute('aria-label'), 'Send message');
   receive({ type: 'draft' });
   assert.equal(thinking.hidden, true);
 });
