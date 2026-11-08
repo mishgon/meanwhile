@@ -12,6 +12,11 @@ const QUESTION = Type.Object({
   options: Type.Union([Type.Null(), Type.Array(Type.Object({ label: Type.String(), description: Type.String() }))]),
 });
 type CodexQuestion = Static<typeof QUESTION>;
+const TURN = Type.Object({
+  id: Type.String(), status: Type.String(),
+  items: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()))),
+  error: Type.Optional(Type.Union([Type.Null(), Type.Object({ message: Type.String() })])),
+});
 
 export type CodexAnswers = Record<string, { answers: string[] }>;
 
@@ -37,6 +42,7 @@ export class Codex {
   private readonly questions = new Map<string | number, { sessionId: string; questions: CodexQuestion[] }>();
   private connection?: Promise<Rpc>;
   private readonly delivered = new Set<string>();
+  private readonly deferredTurns = new Set<string>();
   private readonly recovering = new Map<string, ServerMessage[]>();
   private closed = false;
 
@@ -107,6 +113,7 @@ export class Codex {
         for (const turn of page.data) {
           this.receive({ method: 'turn/started', params: { threadId: sessionId, turn }, replay: true });
           if (turn.status === 'inProgress') {
+            this.deferredTurns.add(`${sessionId}:${turn.id}`);
             for (const item of turn.items) {
               if (typeof item.completedAtMs === 'number') {
                 this.receive({ method: 'item/completed', params: { threadId: sessionId, item }, replay: true });
@@ -158,6 +165,54 @@ export class Codex {
     if (this.connection) (await this.connection.catch(() => undefined))?.close();
   }
 
+  private publishItem(sessionId: string, item: unknown): boolean {
+    Assert(Type.Object({ type: Type.String() }), item);
+    if (item.type !== 'agentMessage') return false;
+    Assert(Type.Object({ id: Type.Optional(Type.String()), text: Type.String(), phase: Type.Optional(Type.Union([
+      Type.Literal('commentary'), Type.Literal('final_answer'), Type.Null(),
+    ])) }), item);
+    this.deliver({ type: 'codex_message', session_id: sessionId,
+      message: item.text, phase: item.phase ?? null },
+    typeof item.id === 'string' ? `${sessionId}:item:${item.id}` : undefined);
+    return item.phase !== 'commentary';
+  }
+
+  private reportCompletion(sessionId: string, turn: Static<typeof TURN>, hasFinalAnswer: boolean): void {
+    if (turn.status !== 'completed' || !hasFinalAnswer) {
+      this.deliver({ type: 'codex_error', session_id: sessionId,
+        message: turn.error?.message ?? `Codex turn ${turn.status} without a final answer.` },
+      `${sessionId}:turn:${turn.id}`);
+    }
+  }
+
+  private async recoverCompletedTurn(sessionId: string, turnId: string): Promise<void> {
+    try {
+      const rpc = await this.connect();
+      let cursor: string | null = null;
+      do {
+        const page = await rpc.request('thread/turns/list', {
+          threadId: sessionId, sortDirection: 'desc', itemsView: 'full', limit: 50, cursor,
+        });
+        Assert(Type.Object({ data: Type.Array(TURN), nextCursor: Type.Union([Type.String(), Type.Null()]) }), page);
+        if (this.closed) return;
+        const turn = page.data.find(turn => turn.id === turnId);
+        if (turn) {
+          let hasFinalAnswer = false;
+          for (const item of turn.items ?? []) {
+            hasFinalAnswer = this.publishItem(sessionId, item) || hasFinalAnswer;
+          }
+          this.reportCompletion(sessionId, turn, hasFinalAnswer);
+          return;
+        }
+        cursor = page.nextCursor;
+      } while (cursor !== null);
+      throw new Error(`Completed turn ${turnId} was not found in Codex history`);
+    } catch (error) {
+      if (!this.closed) this.onEvent({ type: 'codex_error', session_id: sessionId,
+        message: `Could not recover completed turn: ${String(error)}` });
+    }
+  }
+
   private deliver(event: CodexEvent, eventId?: string): void {
     if (eventId && this.delivered.has(eventId)) return;
     this.onEvent(event, eventId);
@@ -200,35 +255,20 @@ export class Codex {
       session.turnId = turn.id;
       session.hasFinalAnswer = false;
     } else if (method === 'turn/completed') {
-      Assert(Type.Object({ id: Type.String(), status: Type.String(),
-        items: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()))),
-        error: Type.Optional(Type.Union([Type.Null(), Type.Object({ message: Type.String() })])),
-      }), params.turn);
+      Assert(TURN, params.turn);
       const turn = params.turn;
       if (session.turnId !== null && session.turnId !== turn.id) return false;
-      if (Array.isArray(params.turn.items)) {
-        for (const item of params.turn.items) {
-          this.receive({ method: 'item/completed', params: { threadId: sessionId, item }, replay: true });
-        }
-      }
       session.turnId = null;
-      if (turn.status !== 'completed' || !session.hasFinalAnswer) {
-        this.deliver({ type: 'codex_error', session_id: sessionId,
-          message: turn.error?.message ?? `Codex turn ${turn.status} without a final answer.` },
-        `${sessionId}:turn:${turn.id}`);
+      if (!replay && this.deferredTurns.delete(`${sessionId}:${turn.id}`)) {
+        void this.recoverCompletedTurn(sessionId, turn.id);
+      } else {
+        for (const item of turn.items ?? []) {
+          session.hasFinalAnswer = this.publishItem(sessionId, item) || session.hasFinalAnswer;
+        }
+        this.reportCompletion(sessionId, turn, session.hasFinalAnswer);
       }
     } else if (method === 'item/completed') {
-      Assert(Type.Object({ type: Type.String() }), params.item);
-      const item = params.item;
-      if (item.type === 'agentMessage') {
-        Assert(Type.Object({ id: Type.Optional(Type.String()), text: Type.String(), phase: Type.Optional(Type.Union([
-          Type.Literal('commentary'), Type.Literal('final_answer'), Type.Null(),
-        ])) }), item);
-        if (item.phase !== 'commentary') session.hasFinalAnswer = true;
-        this.deliver({ type: 'codex_message', session_id: sessionId,
-          message: item.text, phase: item.phase ?? null },
-        typeof item.id === 'string' ? `${sessionId}:item:${item.id}` : undefined);
-      }
+      session.hasFinalAnswer = this.publishItem(sessionId, params.item) || session.hasFinalAnswer;
     } else if (method === 'error') {
       Assert(Type.Object({ message: Type.String() }), params.error);
       const failure = params.error;
