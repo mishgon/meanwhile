@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { chatMessage, chatState, openChat, type ChatMessage } from '../runtime.js';
+import { chatMessage, chatState, openChat, reactToMessage, type ChatMessage } from '../runtime.js';
 
 const port = process.parentPort;
 if (!port) throw new Error('Desktop backend must run in an Electron utility process');
@@ -52,6 +52,19 @@ port.on('message', ({ data }) => {
         expandPromptTemplates: false,
       })
       .catch(fail);
+  } else if (
+    data?.type === 'react' &&
+    chat &&
+    !closing &&
+    typeof data.messageId === 'string' &&
+    (data.reaction === null || data.reaction === '❤️' || data.reaction === '💩')
+  ) {
+    try {
+      reactToMessage(chat.session, data.messageId, data.reaction);
+      publish();
+    } catch (reason) {
+      fail(reason);
+    }
   } else if (data?.type === 'stop' && chat) {
     void chat.session.abort().catch(fail);
   }

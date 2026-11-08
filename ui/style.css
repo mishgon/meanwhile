@@ -6,7 +6,6 @@
   --panel: #efeee9;
   --line: #deded7;
   --error: #a33b32;
-  --assistant: #fffefa;
   --composer-height: 118px;
 }
 * {
@@ -22,14 +21,6 @@ body {
     15px/1.65 -apple-system,
     BlinkMacSystemFont,
     sans-serif;
-}
-#watermark {
-  position: fixed;
-  inset: 0;
-  background: url('logo.png') center / min(80vw, 720px) auto no-repeat;
-  mix-blend-mode: multiply;
-  opacity: 0.065;
-  pointer-events: none;
 }
 header {
   position: fixed;
@@ -50,23 +41,61 @@ header {
   scroll-padding-bottom: var(--composer-height);
 }
 .message {
-  margin: 0 0 18px;
-  padding: 13px 18px;
-  border-radius: 18px;
+  margin: 0 0 20px;
   width: fit-content;
   max-width: calc(100% - 40px);
   overflow-wrap: anywhere;
 }
 .message.user {
-  background: var(--panel);
   margin-left: 40px;
-  white-space: pre-wrap;
   justify-self: end;
 }
-.message.assistant {
-  background: var(--assistant);
-  border: 1px solid var(--line);
-  box-shadow: 0 2px 8px #00000004;
+.message.user .message-content {
+  padding: 13px 18px;
+  border-radius: 18px;
+  background: var(--panel);
+  white-space: pre-wrap;
+}
+.message-actions {
+  display: flex;
+  gap: 4px;
+  padding-top: 6px;
+  min-height: 32px;
+}
+.user .message-actions {
+  justify-content: flex-end;
+}
+.message-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+}
+.message:hover .message-actions button,
+.message:focus-within .message-actions button,
+.message-actions button[aria-pressed='true'] {
+  opacity: 1;
+  pointer-events: auto;
+}
+.message-actions button:hover,
+.message-actions button[aria-pressed='true'] {
+  background: var(--panel);
+}
+.message-actions svg {
+  width: 16px;
+  height: 16px;
+}
+.message-actions button[data-copied='true'] svg {
+  display: none;
+}
+.message-actions button[data-copied='true']::after {
+  content: '✓';
 }
 .message p:first-child {
   margin-top: 0;
@@ -193,12 +222,6 @@ button:focus-visible {
   color: var(--muted);
   padding: 3px 4px 0;
 }
-#model {
-  margin-left: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 #stop {
   background: none;
   color: inherit;
@@ -224,11 +247,6 @@ button:focus-visible {
     --panel: #292a27;
     --line: #3e403a;
     --error: #f39185;
-    --assistant: #242521;
-  }
-  #watermark {
-    filter: invert(1);
-    mix-blend-mode: screen;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

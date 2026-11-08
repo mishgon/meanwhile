@@ -1,4 +1,13 @@
-import { app, BrowserWindow, Menu, shell, utilityProcess, type UtilityProcess } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  Menu,
+  shell,
+  clipboard,
+  systemPreferences,
+  utilityProcess,
+  type UtilityProcess,
+} from 'electron';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,6 +45,10 @@ else {
   });
   void app.whenReady().then(() => {
     app.setName('Meanwhile');
+    if (process.platform === 'darwin') {
+      systemPreferences.setUserDefault('ApplePressAndHoldEnabled', 'boolean', false);
+      app.dock?.setIcon(join(here, 'icon.png'));
+    }
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([
         {
@@ -100,13 +113,32 @@ else {
         return;
       }
       if (!command || typeof command !== 'object') return;
-      const value = command as { type?: unknown; text?: unknown; url?: unknown };
+      const value = command as {
+        type?: unknown;
+        text?: unknown;
+        url?: unknown;
+        messageId?: unknown;
+        reaction?: unknown;
+      };
       if (value.type === 'ready') return state;
+      if (value.type === 'copy' && typeof value.text === 'string') {
+        clipboard.writeText(value.text);
+        return;
+      }
       if (
-        value.type === 'send' &&
-        typeof value.text === 'string' &&
-        value.text.trim()
+        value.type === 'react' &&
+        typeof value.messageId === 'string' &&
+        (value.reaction === null || value.reaction === '❤️' || value.reaction === '💩')
       ) {
+        if (!backend || stopped || quitting) throw new Error('Meanwhile is not connected.');
+        backend.postMessage({
+          type: 'react',
+          messageId: value.messageId,
+          reaction: value.reaction,
+        });
+        return;
+      }
+      if (value.type === 'send' && typeof value.text === 'string' && value.text.trim()) {
         if (value.text.length > 100_000) {
           throw new Error('Message is too long. Split it into messages under 100,000 characters.');
         }
