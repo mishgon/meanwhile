@@ -4,7 +4,7 @@ await mkdir('dist/desktop', { recursive: true });
 for (const name of ['index.html', 'style.css', 'preload.cjs']) {
   await copyFile(`ui/${name}`, `dist/desktop/${name}`);
 }
-await copyFile('design/logo/selected-12.png', 'dist/desktop/logo.png');
+await copyFile('design/logo/compact-mw.png', 'dist/desktop/logo.png');
 await copyFile('node_modules/marked/lib/marked.umd.js', 'dist/desktop/marked.js');
 await copyFile('node_modules/dompurify/dist/purify.min.js', 'dist/desktop/purify.js');
 await chmod('dist/cli.js', 0o755);
