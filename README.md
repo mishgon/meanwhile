@@ -59,7 +59,11 @@ reattaches to its workers without starting their tasks again or changing their
 directories. Codex may not retain an empty session before its first message;
 restoring such a session reports an error rather than silently replacing it.
 Older conversations without these saved IDs cannot restore workers.
-Completed turns missed while disconnected are read from Codex history on resume.
+On resume, Meanwhile attaches to workers and reads their history, buffering live
+notifications during synchronization. A history-read failure leaves an attached
+worker usable and is retried on the next open. Startup reports and new restoration
+errors are collected before starting a single coordinator run; with no new events,
+opening the conversation does not call the model.
 Message IDs stored in the pi transcript prevent duplicate delivery. Conversation
 formats from earlier versions are not supported; start a new conversation after
 a format change. Active turns

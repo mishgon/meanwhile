@@ -2,7 +2,7 @@ import type { ExtensionFactory, ToolRenderers } from '@earendil-works/pi-coding-
 import { Text } from '@earendil-works/pi-tui';
 import { Type } from 'typebox';
 import { Check } from 'typebox/value';
-import { Codex, RestoreError, type CodexEvent } from './codex.js';
+import { Codex, type CodexEvent } from './codex.js';
 
 export const systemPrompt = `You are Meanwhile, the user's point of contact for managing their
 activities through conversations with other agents.
@@ -64,10 +64,15 @@ export function meanwhileExtension(
   return (pi) => {
     let codex: Codex;
     pi.on('session_start', async (_event, ctx) => {
+      let starting = true;
+      const startupMessages: Parameters<typeof pi.sendMessage>[0][] = [];
+      const deliver = (message: Parameters<typeof pi.sendMessage>[0]) => {
+        if (starting) startupMessages.push(message);
+        else pi.sendMessage(message, { triggerTurn: true, deliverAs: 'steer' });
+      };
       codex = createCodex((event, eventId) => {
-        pi.sendMessage({ customType: event.type, content: JSON.stringify(event), display: false,
-          details: eventId ? { codexEventId: eventId } : undefined },
-          { triggerTurn: true, deliverAs: 'steer' });
+        deliver({ customType: event.type, content: JSON.stringify(event), display: false,
+          details: eventId ? { codexEventId: eventId } : undefined });
       });
       const entries = ctx.sessionManager.getBranch();
       const delivered = entries.flatMap(entry => {
@@ -96,23 +101,29 @@ export function meanwhileExtension(
         return typeof data?.session_id === 'string' ? [data.session_id] : [];
       }));
       await Promise.all([...ids].map(async sessionId => {
+        let stage: 'connect' | 'history' = 'connect';
         try {
           await codex.resume(sessionId, delivered);
           restored(sessionId, 'connect');
+          stage = 'history';
+          await codex.syncHistory(sessionId);
           restored(sessionId, 'history');
         } catch (error) {
-          const stage = error instanceof RestoreError ? error.stage : 'connect';
-          if (stage === 'history') restored(sessionId, 'connect');
           const reason = error instanceof Error ? error.message : String(error);
           if (restoreErrors.get(`${sessionId}:${stage}`) === reason) return;
           const message = `Could not restore Codex session (${stage}): ${reason}`;
-          pi.sendMessage({ customType: 'codex_error', display: false,
+          deliver({ customType: 'codex_error', display: false,
             details: { restore: { session_id: sessionId, stage, error: reason } },
             content: JSON.stringify({ type: 'codex_error', session_id: sessionId,
-              message }) },
-          { triggerTurn: true, deliverAs: 'steer' });
+              message }) });
         }
       }));
+      starting = false;
+      for (const [index, message] of startupMessages.entries()) {
+        pi.sendMessage(message, {
+          triggerTurn: index === startupMessages.length - 1, deliverAs: 'steer',
+        });
+      }
     });
     pi.on('session_shutdown', async () => { await codex.close(); });
     pi.registerTool({
