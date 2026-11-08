@@ -52,23 +52,30 @@ const chatRenderers: ToolRenderers = {
 
 export function meanwhileExtension(
   agentDir: string,
-  createCodex = (onEvent: (event: CodexEvent) => void) => new Codex(agentDir, onEvent),
+  createCodex = (onEvent: (event: CodexEvent, eventId?: string) => void) => new Codex(agentDir, onEvent),
 ): ExtensionFactory {
   return (pi) => {
     let codex: Codex;
     pi.on('session_start', async (_event, ctx) => {
-      codex = createCodex((event) => {
-        pi.sendMessage({ customType: event.type, content: JSON.stringify(event), display: false },
+      codex = createCodex((event, eventId) => {
+        pi.sendMessage({ customType: event.type, content: JSON.stringify(event), display: false,
+          details: eventId ? { codexEventId: eventId } : undefined },
           { triggerTurn: true, deliverAs: 'steer' });
       });
-      const ids = new Set(ctx.sessionManager.getBranch().flatMap(entry => {
+      const entries = ctx.sessionManager.getBranch();
+      const delivered = entries.flatMap(entry => {
+        if (entry.type !== 'custom_message') return [];
+        const details = entry.details as { codexEventId?: unknown } | undefined;
+        return typeof details?.codexEventId === 'string' ? [details.codexEventId] : [];
+      });
+      const ids = new Set(entries.flatMap(entry => {
         if (entry.type !== 'custom' || entry.customType !== 'codex_session') return [];
         const data = entry.data as { session_id?: unknown } | undefined;
         return typeof data?.session_id === 'string' ? [data.session_id] : [];
       }));
       await Promise.all([...ids].map(async sessionId => {
         try {
-          await codex.resume(sessionId);
+          await codex.resume(sessionId, delivered);
         } catch (error) {
           pi.sendMessage({ customType: 'codex_error', display: false,
             content: JSON.stringify({ type: 'codex_error', session_id: sessionId,

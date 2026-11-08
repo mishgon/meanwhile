@@ -175,7 +175,7 @@ test('resume reattaches without creating a workspace or replaying work', async (
   const before = server.requests.length;
   await second.resume(id);
   const requests = server.requests.slice(before).filter(r => r.method !== 'initialize' && r.method !== 'initialized');
-  assert.deepEqual(requests.map(r => r.method), ['thread/resume']);
+  assert.deepEqual(requests.map(r => r.method), ['thread/resume', 'thread/turns/list']);
   assert.equal(requests[0].params?.cwd, undefined);
   server.notify('item/completed', { threadId: id, item: { type: 'agentMessage', text: 'still working' } });
   await server.flush();
@@ -187,4 +187,59 @@ test('resume reattaches without creating a workspace or replaying work', async (
   assert.deepEqual(events[1], { type: 'codex_error', session_id: id, message: 'Interrupted while away' });
   await second.send(id, 'Follow up');
   assert.equal(server.requests.at(-1)?.method, 'turn/start');
+});
+
+test('history catch-up paginates, deduplicates live messages, and retains active turns', async (t) => {
+  const server = await createServer(t);
+  const events: CodexEvent[] = [];
+  const delivered: string[] = [];
+  const done = { type: 'agentMessage', id: 'm1', text: 'Done', phase: 'final_answer' };
+  const progress = { type: 'agentMessage', id: 'm2', text: 'Working', phase: 'commentary', completedAtMs: 1 };
+  const partial = { type: 'agentMessage', id: 'm3', text: 'Partial', phase: 'final_answer' };
+  server.responses.set('thread/turns/list', params => {
+    if (!params?.cursor) {
+      server.notify('item/completed', { threadId: 's1', item: done });
+      return { data: [{ id: 't1', status: 'completed', items: [done] }], nextCursor: 'page2' };
+    }
+    return { data: [{ id: 't2', status: 'inProgress', items: [progress, partial] }], nextCursor: null };
+  });
+  const codex = new Codex('/unused', (event, id) => {
+    events.push(event);
+    if (id) delivered.push(id);
+  }, server.url);
+  t.after(() => codex.close());
+  await codex.resume('s1');
+  await server.flush();
+  assert.deepEqual(events.map(e => e.type === 'codex_message' ? e.message : e.type), ['Done', 'Working']);
+  server.notify('item/completed', { threadId: 's1', item: { ...partial, text: 'Finished' } });
+  server.notify('turn/completed', { threadId: 's1', turn: {
+    id: 't2', status: 'completed', items: [progress, { ...partial, text: 'Finished' }],
+  } });
+  await server.flush();
+  assert.deepEqual(events.map(e => e.type === 'codex_message' ? e.message : e.type), ['Done', 'Working', 'Finished']);
+  await codex.close();
+  const restored: CodexEvent[] = [];
+  const next = new Codex('/unused', event => restored.push(event), server.url);
+  t.after(() => next.close());
+  await next.resume('s1', delivered);
+  await server.flush();
+  assert.deepEqual(restored, []);
+});
+
+test('failed restoration is isolated and failed turns are reported once', async (t) => {
+  const server = await createServer(t);
+  server.responses.set('thread/resume', params => ({ thread: { id: params?.threadId === 'bad' ? 'wrong' : params?.threadId } }));
+  server.responses.set('thread/turns/list', () => ({ data: [
+    { id: 'failed', status: 'failed', items: [], error: { message: 'Worker stopped' } },
+  ], nextCursor: null }));
+  const events: CodexEvent[] = [];
+  const codex = new Codex('/unused', event => events.push(event), server.url);
+  t.after(() => codex.close());
+  await assert.rejects(codex.resume('bad'));
+  await codex.resume('good');
+  await codex.resume('good');
+  assert.deepEqual(events, [{ type: 'codex_error', session_id: 'good', message: 'Worker stopped' }]);
+  await codex.send('good', 'New instruction');
+  assert.equal(server.requests.at(-1)?.method, 'turn/start');
+  await assert.rejects(codex.answer('good', 'old-request', {}), /Unknown or resolved/);
 });
