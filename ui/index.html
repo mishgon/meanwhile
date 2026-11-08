@@ -14,7 +14,6 @@
     <script src="renderer.js" type="module"></script>
   </head>
   <body>
-    <div id="watermark" aria-hidden="true"></div>
     <header aria-label="Window title bar"></header>
     <main id="scroll">
       <section id="messages" aria-label="Conversation"></section>
@@ -27,7 +26,7 @@
         <textarea
           id="input"
           rows="1"
-          placeholder="Tell me what you need to do…"
+          placeholder="Write a message..."
           aria-label="Message Meanwhile"
           disabled
         ></textarea>
@@ -35,7 +34,7 @@
       </form>
       <div class="meta">
         <span id="status" role="status">Connecting…</span
-        ><button id="stop" hidden>Stop reply</button><span id="model"></span>
+        ><button id="stop" hidden>Stop reply</button>
       </div>
     </footer>
   </body>
