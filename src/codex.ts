@@ -162,7 +162,7 @@ export class Codex {
         error: Type.Optional(Type.Union([Type.Null(), Type.Object({ message: Type.String() })])),
       }), params.turn);
       const turn = params.turn;
-      if (session.turnId !== turn.id) return false;
+      if (session.turnId !== null && session.turnId !== turn.id) return false;
       session.turnId = null;
       if (turn.status !== 'completed' || !session.hasFinalAnswer) {
         error(turn.error?.message ?? `Codex turn ${turn.status} without a final answer.`);

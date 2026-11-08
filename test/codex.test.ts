@@ -180,6 +180,11 @@ test('resume reattaches without creating a workspace or replaying work', async (
   server.notify('item/completed', { threadId: id, item: { type: 'agentMessage', text: 'still working' } });
   await server.flush();
   assert.equal(events.length, 1);
+  server.notify('turn/completed', { threadId: id, turn: {
+    id: 'already-running', status: 'interrupted', error: { message: 'Interrupted while away' },
+  } });
+  await server.flush();
+  assert.deepEqual(events[1], { type: 'codex_error', session_id: id, message: 'Interrupted while away' });
   await second.send(id, 'Follow up');
   assert.equal(server.requests.at(-1)?.method, 'turn/start');
 });
