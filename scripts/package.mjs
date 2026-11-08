@@ -40,6 +40,7 @@ const paths = await packager({
   overwrite: true,
   prune: true,
   icon: 'dist/Meanwhile.icns',
+  osxSign: { identity: '-', identityValidation: false },
   ignore: [/^\/(?!dist(?:\/|$)|node_modules(?:\/|$)|package\.json$)/],
 });
 for (const path of paths) console.log(path);
