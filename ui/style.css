@@ -4,6 +4,8 @@
   --fg: #222321;
   --muted: #777871;
   --panel: #efeee9;
+  --incoming: #eeede8;
+  --outgoing: #e0e2dc;
   --line: #deded7;
   --error: #a33b32;
   --composer-height: 118px;
@@ -36,23 +38,61 @@ header {
   position: fixed;
   inset: 0;
   overflow: auto;
-  padding: 66px max(24px, calc((100% - 690px) / 2)) calc(var(--composer-height) + 20px);
+  padding: 66px 24px calc(var(--composer-height) + 20px);
   scroll-padding-top: 66px;
   scroll-padding-bottom: var(--composer-height);
 }
 .message {
-  margin: 0 0 20px;
+  margin: 0 0 16px;
   width: fit-content;
-  max-width: calc(100% - 40px);
+  max-width: min(72ch, calc(100% - 32px));
   overflow-wrap: anywhere;
 }
+.message.user,
+.message.assistant {
+  position: relative;
+  padding: 10px 16px;
+  border-radius: 20px;
+  background: var(--bubble);
+  margin-bottom: 4px;
+}
+.message.assistant {
+  --bubble: var(--incoming);
+}
 .message.user {
-  margin-left: 40px;
-  justify-self: end;
-  padding: 13px 18px;
-  border-radius: 18px;
-  background: var(--panel);
+  --bubble: var(--outgoing);
+  margin-left: auto;
   white-space: pre-wrap;
+}
+.message.group-end {
+  margin-bottom: 16px;
+}
+.assistant:not(.group-start) {
+  border-top-left-radius: 5px;
+}
+.assistant {
+  border-bottom-left-radius: 5px;
+}
+.user:not(.group-start) {
+  border-top-right-radius: 5px;
+}
+.user {
+  border-bottom-right-radius: 5px;
+}
+.message.group-end::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: -7px;
+  width: 12px;
+  height: 14px;
+  background: var(--bubble);
+  clip-path: path('M 0 14 Q 8 10 8 0 L 12 0 L 12 14 Z');
+}
+.message.user.group-end::after {
+  left: auto;
+  right: -7px;
+  transform: scaleX(-1);
 }
 .message p:first-child {
   margin-top: 0;
@@ -112,7 +152,9 @@ blockquote {
 #thinking {
   color: var(--muted);
 }
-.message:has(.stopped) {
+.message.notice {
+  background: none;
+  padding: 0;
   width: 100%;
   max-width: 100%;
 }
@@ -130,7 +172,7 @@ footer {
   pointer-events: none;
   background: linear-gradient(transparent, var(--bg) 16px) left top / calc(100% - 16px) 100%
     no-repeat;
-  padding: 12px max(24px, calc((100% - 690px) / 2)) 15px;
+  padding: 12px 24px 15px;
 }
 footer > * {
   pointer-events: auto;
@@ -213,6 +255,8 @@ button:focus-visible {
     --fg: #ecece7;
     --muted: #999b92;
     --panel: #292a27;
+    --incoming: #292a27;
+    --outgoing: #363a33;
     --line: #3e403a;
     --error: #f39185;
   }

@@ -57,12 +57,25 @@ function resize() {
   send.title = stopping ? 'Stop reply' : 'Send message';
   send.disabled = !ready || (!busy && !input.value.trim());
 }
+function groupMessages() {
+  const rows = Array.from(scroll.querySelectorAll<HTMLElement>('.message'))
+    .filter(row => !row.hidden && !!row.textContent);
+  for (const [index, row] of rows.entries()) {
+    const role = row.classList.contains('user') ? 'user' : 'assistant';
+    const bubble = row.classList.contains(role) && !row.classList.contains('notice');
+    const sameAuthor = (other?: HTMLElement) =>
+      other?.classList.contains(role) && !other.classList.contains('notice');
+    row.classList.toggle('group-start', bubble && !sameAuthor(rows[index - 1]));
+    row.classList.toggle('group-end', bubble && !sameAuthor(rows[index + 1]));
+  }
+}
 function update(state: Update) {
   seen = true;
   if (state.type === 'draft') {
     const follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
     markdown(draft, state.draft?.text ?? '');
     thinking.hidden = !busy || !!state.draft?.text;
+    groupMessages();
     if (follow) scroll.scrollTop = scroll.scrollHeight;
     return;
   }
@@ -74,6 +87,7 @@ function update(state: Update) {
     showError(state.error);
     status.textContent = 'Disconnected';
     thinking.hidden = true;
+    groupMessages();
     return;
   }
   const follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
@@ -87,7 +101,7 @@ function update(state: Update) {
       row = document.createElement('article');
       messages.append(row);
     }
-    row.className = `message ${message.role}`;
+    row.className = `message ${message.role}${message.stopped && !message.text ? ' notice' : ''}`;
     // Leave completed DOM nodes intact so streaming does not disrupt text selection.
     if (row.dataset.text !== message.text || row.dataset.stopped !== String(!!message.stopped)) {
       row.dataset.text = message.text;
@@ -114,6 +128,7 @@ function update(state: Update) {
     }),
   );
   status.textContent = !ready ? 'Restoring conversation…' : '';
+  groupMessages();
   error.hidden = !state.error;
   error.textContent = state.error ?? '';
   resize();
