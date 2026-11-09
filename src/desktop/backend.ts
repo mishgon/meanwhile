@@ -52,8 +52,6 @@ port.on('message', ({ data }) => {
         expandPromptTemplates: false,
       })
       .catch(fail);
-  } else if (data?.type === 'stop' && chat) {
-    void chat.session.abort().catch(fail);
   }
 });
 

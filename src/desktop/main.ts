@@ -122,8 +122,7 @@ else {
           throw new Error('Meanwhile is not connected. Reopen the application.');
         }
         backend.postMessage({ type: 'send', text: value.text });
-      } else if (value.type === 'stop') backend?.postMessage({ type: 'stop' });
-      else if (value.type === 'link' && typeof value.url === 'string') {
+      } else if (value.type === 'link' && typeof value.url === 'string') {
         const url = new URL(value.url);
         if (url.protocol === 'https:' || url.protocol === 'http:') {
           void shell.openExternal(url.href);

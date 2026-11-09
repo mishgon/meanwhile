@@ -21,14 +21,8 @@ test('desktop transcript restores persisted conversation without starting a new 
   const done = settled(first.session);
   await first.session.prompt('Hello');
   await done;
-  const reply = first.session.agent.state.messages.find(message => message.role === 'assistant');
-  assert.ok(reply?.role === 'assistant');
-  first.session.sessionManager.appendMessage({
-    ...reply, content: [], stopReason: 'aborted', errorMessage: 'Transport ended during cancellation',
-  });
   const before = chatState(first.session).messages;
-  assert.equal(before.length, 3);
-  assert.deepEqual(before[2], { role: 'assistant', text: '', stopped: true });
+  assert.equal(before.length, 2);
   const resumed = await fixture.open({ file: first.session.sessionManager.getSessionFile()! });
   await resumed.session.bindExtensions({});
   assert.deepEqual(chatState(resumed.session).messages, before);
@@ -62,14 +56,4 @@ test('desktop SDK respects saved provider, model and reasoning settings', async 
     await close(session);
     await settingsManager.flush();
   }
-});
-
-test('aborted replies retain partial text and a stopped marker without exposing transport errors', () => {
-  for (const text of ['', 'Partial answer']) {
-    assert.deepEqual(chatMessage({
-      role: 'assistant', content: [{ type: 'text', text }], stopReason: 'aborted',
-      errorMessage: 'OpenAI Responses stream ended before a terminal response event',
-    }), { role: 'assistant', text, stopped: true });
-  }
-  assert.equal(chatMessage({ role: 'assistant', content: [], stopReason: 'error' }), undefined);
 });

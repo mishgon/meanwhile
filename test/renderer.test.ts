@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import ts from 'typescript';
 
-test('thinking follows the reply lifecycle and stop remains usable during generation', async t => {
+test('thinking follows the reply lifecycle and sending stays available during generation', async t => {
   const dom = new JSDOM(readFileSync('ui/index.html', 'utf8'), { runScripts: 'outside-only' });
   t.after(() => dom.window.close());
   const { window } = dom;
@@ -12,7 +12,6 @@ test('thinking follows the reply lifecycle and stop remains usable during genera
   let queuedReceive: (state: unknown) => void = () => {};
   let frame: FrameRequestCallback | undefined;
   const flush = () => { const callback = frame; frame = undefined; callback?.(0); };
-  let stops = 0;
   const sent: string[] = [];
   Object.assign(window, {
     ResizeObserver: class { observe() {} },
@@ -25,7 +24,6 @@ test('thinking follows the reply lifecycle and stop remains usable during genera
         queuedReceive = callback;
         receive = state => { callback(state); flush(); };
       },
-      stop: async () => { stops++; },
       send: async (text: string) => { sent.push(text); },
     },
   });
@@ -51,22 +49,20 @@ test('thinking follows the reply lifecycle and stop remains usable during genera
   assert.equal(thinking.parentElement?.id, 'scroll');
   assert.equal(draft.nextElementSibling, thinking);
   assert.equal(window.document.getElementById('status')!.textContent, '');
-  assert.equal(action.disabled, false);
-  assert.equal(action.getAttribute('aria-label'), 'Stop reply');
+  assert.equal(action.disabled, true);
+  assert.equal(action.getAttribute('aria-label'), 'Send message');
   action.click();
-  assert.equal(stops, 1);
   input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  assert.equal(stops, 1);
   input.value = 'Next task';
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
   assert.equal(action.getAttribute('aria-label'), 'Send message');
   assert.equal(action.type, 'submit');
+  assert.equal(action.disabled, false);
   action.click();
   assert.deepEqual(sent, ['Next task']);
-  assert.equal(stops, 1);
   assert.equal(input.value, '');
-  assert.equal(action.getAttribute('aria-label'), 'Stop reply');
-  assert.equal(action.type, 'button');
+  assert.equal(action.getAttribute('aria-label'), 'Send message');
+  assert.equal(action.type, 'submit');
 
   receive({ type: 'draft', draft: { role: 'assistant', text: 'Hello' } });
   assert.equal(draft.textContent, 'Hello');
@@ -74,8 +70,8 @@ test('thinking follows the reply lifecycle and stop remains usable during genera
   receive({ type: 'draft', draft: { role: 'assistant', text: 'Hello' } });
   assert.equal(draft.firstChild, textNode);
   assert.equal(thinking.hidden, true);
-  assert.equal(action.disabled, false);
-  assert.equal(action.getAttribute('aria-label'), 'Stop reply');
+  assert.equal(action.disabled, true);
+  assert.equal(action.getAttribute('aria-label'), 'Send message');
   receive({ type: 'draft' });
   assert.equal(thinking.hidden, false);
   state(false);
@@ -90,19 +86,6 @@ test('thinking follows the reply lifecycle and stop remains usable during genera
   assert.equal(action.getAttribute('aria-label'), 'Send message');
   receive({ type: 'draft' });
   assert.equal(thinking.hidden, true);
-  const stopped = {
-    type: 'state', ready: true, busy: false, pending: [],
-    messages: [{ role: 'assistant', text: 'Partial answer', stopped: true }],
-  };
-  receive(stopped);
-  receive(stopped);
-  assert.equal(window.document.querySelectorAll('.stopped').length, 1);
-  assert.equal(window.document.querySelector('.stopped')!.textContent, 'You stopped');
-  assert.ok(window.document.getElementById('messages')!.textContent!.includes('Partial answer'));
-  assert.equal(window.document.getElementById('error')!.hidden, true);
-  receive({ ...stopped, messages: [{ role: 'assistant', text: '', stopped: true }] });
-  assert.equal(window.document.getElementById('messages')!.textContent, 'You stopped');
-
   receive({ type: 'state', ready: true, busy: true, messages: [], pending: ['Queued'] });
   const pending = window.document.getElementById('pending')!;
   queuedReceive({ type: 'state', ready: true, busy: true, messages: [], pending: [] });
@@ -129,11 +112,5 @@ test('thinking follows the reply lifecycle and stop remains usable during genera
   assert.ok(!rows[2].classList.contains('group-end'));
   assert.ok(!draft.classList.contains('group-start'));
   assert.ok(draft.classList.contains('group-end'));
-  receive({ type: 'state', ready: true, busy: false, pending: [], messages: [
-    { role: 'assistant', text: '', stopped: true },
-  ] });
-  const notice = window.document.querySelector('#messages > article')!;
-  assert.ok(notice.classList.contains('notice'));
-  assert.ok(!notice.classList.contains('group-end'));
 
 });
