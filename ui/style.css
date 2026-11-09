@@ -70,14 +70,20 @@ header {
 .assistant:not(.group-start) {
   border-top-left-radius: 5px;
 }
-.assistant {
+.message.assistant {
   border-bottom-left-radius: 5px;
 }
 .user:not(.group-start) {
   border-top-right-radius: 5px;
 }
-.user {
+.message.user {
   border-bottom-right-radius: 5px;
+}
+.message.assistant.group-end {
+  border-bottom-left-radius: 0;
+}
+.message.user.group-end {
+  border-bottom-right-radius: 0;
 }
 .message.group-end::after {
   content: '';
