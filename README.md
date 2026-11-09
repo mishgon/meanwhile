@@ -38,8 +38,8 @@ new desktop conversation. The application menu opens the settings folder.
 
 Enter sends; Shift+Enter inserts a newline. Text can be selected and copied
 normally. New messages can be sent while Meanwhile or its workers are running.
-**Stop reply** interrupts Meanwhile, not the Codex workers. Closing the window or
-quitting disconnects Meanwhile; workers may continue in the Codex daemon. Reopen
+Closing the window or quitting disconnects Meanwhile; workers may continue in
+the Codex daemon. Reopen
 the app to resume the conversation and collect new reports.
 
 For example: “Ask two agents to independently explain this repository's

@@ -158,17 +158,6 @@ blockquote {
 #thinking {
   color: var(--muted);
 }
-.message.notice {
-  background: none;
-  padding: 0;
-  width: 100%;
-  max-width: 100%;
-}
-.stopped {
-  color: var(--muted);
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-}
 footer {
   position: fixed;
   z-index: 2;
@@ -223,13 +212,6 @@ button {
   font-size: 22px;
   line-height: 1;
   flex-shrink: 0;
-}
-#send[data-action='stop']::after {
-  content: '';
-  width: 11px;
-  height: 11px;
-  border-radius: 2px;
-  background: currentColor;
 }
 button:disabled {
   opacity: 0.35;
