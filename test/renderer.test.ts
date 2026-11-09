@@ -115,4 +115,25 @@ test('thinking follows the reply lifecycle and stop remains usable during genera
   assert.equal(pending.textContent, '');
   assert.equal(window.document.getElementById('messages')!.textContent, 'Queued');
 
+  receive({ type: 'state', ready: true, busy: true, pending: [], messages: [
+    { role: 'user', text: 'One' }, { role: 'user', text: 'Two' },
+    { role: 'assistant', text: 'Answer' },
+  ] });
+  const rows = window.document.querySelectorAll('#messages > article');
+  assert.ok(rows[0].classList.contains('group-start'));
+  assert.ok(!rows[0].classList.contains('group-end'));
+  assert.ok(!rows[1].classList.contains('group-start'));
+  assert.ok(rows[1].classList.contains('group-end'));
+  assert.ok(rows[2].classList.contains('group-end'));
+  receive({ type: 'draft', draft: { role: 'assistant', text: 'More' } });
+  assert.ok(!rows[2].classList.contains('group-end'));
+  assert.ok(!draft.classList.contains('group-start'));
+  assert.ok(draft.classList.contains('group-end'));
+  receive({ type: 'state', ready: true, busy: false, pending: [], messages: [
+    { role: 'assistant', text: '', stopped: true },
+  ] });
+  const notice = window.document.querySelector('#messages > article')!;
+  assert.ok(notice.classList.contains('notice'));
+  assert.ok(!notice.classList.contains('group-end'));
+
 });
