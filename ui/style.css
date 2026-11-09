@@ -67,13 +67,13 @@ header {
 .message.group-end {
   margin-bottom: 16px;
 }
-.assistant:not(.group-start) {
+.message.assistant:not(.group-start) {
   border-top-left-radius: 5px;
 }
 .message.assistant {
   border-bottom-left-radius: 5px;
 }
-.user:not(.group-start) {
+.message.user:not(.group-start) {
   border-top-right-radius: 5px;
 }
 .message.user {
