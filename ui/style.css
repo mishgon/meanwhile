@@ -1,20 +1,23 @@
-/* Both designs separate messages with surfaces and spacing, without outlines. */
+/* Radix Colors: Gray 3/6/11/12, Green 9, Red 9/11.
+ * https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale */
+@font-face {
+  font-family: Inter;
+  src: url("fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 :root {
   color-scheme: light dark;
   --bg: #fff;
-  --fg: #171717;
-  --muted: #737373;
-  --panel: #f4f4f4;
-  --incoming: #f3f3f3;
-  --composer: #fff;
-  --outgoing: #171717;
-  --outgoing-text: #fff;
-  --line: #e5e5e5;
-  --error: #a33b32;
-}
-:root[data-design="paper"] {
-  --bg: #f4f4f2;
-  --incoming: #fff;
+  --fg: #202020;
+  --muted: #646464;
+  --panel: #e8e8e8;
+  --bubble: #f0f0f0;
+  --line: #d9d9d9;
+  --send: #30a46c;
+  --stop: #e5484d;
+  --error: #ce2c31;
 }
 * {
   box-sizing: border-box;
@@ -25,21 +28,27 @@ html {
 }
 body {
   display: grid;
-  grid-template-rows: 40px minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   margin: 0;
   height: 100%;
   overflow: hidden;
   background: var(--bg);
   color: var(--fg);
-  font: 15px/1.45 -apple-system, BlinkMacSystemFont, sans-serif;
+  font: 15px/1.45 Inter, sans-serif;
 }
-header {
+#window-drag {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 16px;
+  height: 28px;
+  z-index: 1;
   -webkit-app-region: drag;
 }
 #scroll {
   min-height: 0;
   overflow: auto;
-  padding: 12px 24px 20px;
+  padding: 48px 20px 16px;
   scrollbar-gutter: stable;
   overflow-anchor: auto;
 }
@@ -51,29 +60,28 @@ header {
 }
 .message.user,
 .message.assistant {
-  padding: 10px 14px;
-  border-radius: 16px;
-  margin-bottom: 5px;
+  padding: 8px 12px;
+  border-radius: 18px;
+  margin-bottom: 3px;
 }
 .message.assistant {
-  background: var(--incoming);
-  border-bottom-left-radius: 6px;
+  background: var(--bubble);
+  border-top-left-radius: 4px;
 }
 .message.user {
-  background: var(--outgoing);
-  color: var(--outgoing-text);
+  background: var(--bubble);
   margin-left: auto;
   white-space: pre-wrap;
-  border-bottom-right-radius: 6px;
+  border-top-right-radius: 4px;
 }
 .message.group-end {
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
-.message.assistant:not(.group-start) {
-  border-top-left-radius: 6px;
+.message.assistant:not(.group-end) {
+  border-bottom-left-radius: 4px;
 }
-.message.user:not(.group-start) {
-  border-top-right-radius: 6px;
+.message.user:not(.group-end) {
+  border-bottom-right-radius: 4px;
 }
 .message p {
   margin: 0 0 10px;
@@ -137,8 +145,9 @@ blockquote {
   color: var(--muted);
 }
 footer {
-  background: var(--composer);
-  padding: 14px 24px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  padding: 16px 20px;
 }
 #composer {
   display: flex;
@@ -171,17 +180,24 @@ button {
 #send {
   display: grid;
   place-items: center;
-  border-radius: 10px;
-  background: var(--fg);
-  color: var(--bg);
-  width: 32px;
-  height: 32px;
+  border-radius: 50%;
+  background: var(--bubble);
+  color: var(--muted);
+  width: 34px;
+  height: 34px;
   font-size: 22px;
   line-height: 1;
   flex-shrink: 0;
 }
+#send[data-action="send"] {
+  background: var(--send);
+  color: #fff;
+}
+#send[data-action="stop"] {
+  background: var(--stop);
+  color: #fff;
+}
 button:disabled {
-  opacity: 0.35;
   cursor: default;
 }
 button:focus-visible {
@@ -206,20 +222,13 @@ button:focus-visible {
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #101010;
-    --fg: #f5f5f5;
-    --muted: #aaa;
-    --panel: #232323;
-    --incoming: #242424;
-    --composer: #101010;
-    --outgoing: #f5f5f5;
-    --outgoing-text: #101010;
-    --line: #303030;
-    --error: #f39185;
-  }
-  :root[data-design="paper"] {
-    --bg: #101010;
-    --incoming: #202020;
+    --bg: #111111;
+    --fg: #eeeeee;
+    --muted: #b4b4b4;
+    --panel: #2a2a2a;
+    --bubble: #222222;
+    --line: #3a3a3a;
+    --error: #ff9592;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

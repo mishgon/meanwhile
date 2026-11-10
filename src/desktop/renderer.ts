@@ -3,7 +3,7 @@ import type { ChatState, ChatMessage } from '../runtime.js';
 declare global {
   interface Window {
     meanwhile: {
-      onDesign(callback: (design: string) => void): void;
+      stop(): Promise<void>;
       ready(): Promise<Update | undefined>;
       send(text: string): Promise<void>;
       openLink(url: string): Promise<void>;
@@ -47,7 +47,13 @@ function showError(reason: unknown) {
   error.hidden = false;
 }
 function updateSend() {
-  send.disabled = !ready || !input.value.trim();
+  const hasText = !!input.value.trim();
+  const stopping = ready && busy && !hasText;
+  send.disabled = !ready || (!hasText && !busy);
+  send.dataset.action = stopping ? 'stop' : hasText ? 'send' : 'idle';
+  send.setAttribute('aria-label', stopping ? 'Stop reply' : 'Send message');
+  element('send-icon').toggleAttribute('hidden', stopping);
+  element('stop-icon').toggleAttribute('hidden', !stopping);
 }
 function groupMessages() {
   const rows = Array.from(scroll.querySelectorAll<HTMLElement>('.message'))
@@ -161,12 +167,17 @@ input.addEventListener('input', updateSend);
 input.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
+    if (!input.value.trim()) return;
     element<HTMLFormElement>('composer').requestSubmit();
   }
 });
 element('composer').addEventListener('submit', (event) => {
   event.preventDefault();
-  if (!ready || !input.value.trim()) return;
+  if (!ready) return;
+  if (!input.value.trim()) {
+    if (busy) void window.meanwhile.stop().catch(showError);
+    return;
+  }
   const text = input.value;
   input.value = '';
   updateSend();
@@ -184,11 +195,3 @@ document.addEventListener('click', (event) => {
     void window.meanwhile.openLink(link.href).catch(showError);
   }
 });
-
-function setDesign(design: string) {
-  if (design !== 'ink' && design !== 'paper') return;
-  document.documentElement.dataset.design = design;
-  localStorage.setItem('chat-design', design);
-}
-setDesign(localStorage.getItem('chat-design') ?? 'ink');
-window.meanwhile.onDesign(setDesign);

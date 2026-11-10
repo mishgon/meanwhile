@@ -73,14 +73,6 @@ else {
         {
           label: 'View',
           submenu: [
-            {
-              label: 'Chat design',
-              submenu: ['Ink', 'Paper'].map(label => ({
-                label,
-                click: () => window?.webContents.send('chat-design', label.toLowerCase()),
-              })),
-            },
-            { type: 'separator' },
             { role: 'resetZoom' },
             { role: 'zoomIn' },
             { role: 'zoomOut' },
@@ -97,7 +89,7 @@ else {
       minHeight: 400,
       title: 'Meanwhile',
       titleBarStyle: 'hiddenInset',
-      backgroundColor: nativeTheme.shouldUseDarkColors ? '#101010' : '#ffffff',
+      backgroundColor: nativeTheme.shouldUseDarkColors ? '#111111' : '#ffffff',
       show: false,
       webPreferences: {
         preload: join(here, 'preload.cjs'),
@@ -107,7 +99,7 @@ else {
       },
     });
     nativeTheme.on('updated', () => {
-      window?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#101010' : '#ffffff');
+      window?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#111111' : '#ffffff');
     });
     window.once('ready-to-show', () => window?.show());
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -133,6 +125,8 @@ else {
           throw new Error('Meanwhile is not connected. Reopen the application.');
         }
         backend.postMessage({ type: 'send', text: value.text });
+      } else if (value.type === 'stop') {
+        if (!quitting && backend && !stopped) backend.postMessage({ type: 'stop' });
       } else if (value.type === 'link' && typeof value.url === 'string') {
         const url = new URL(value.url);
         if (url.protocol === 'https:' || url.protocol === 'http:') {

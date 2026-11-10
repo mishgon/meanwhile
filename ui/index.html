@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <title>Meanwhile</title>
     <link rel="stylesheet" href="style.css" />
@@ -14,7 +14,7 @@
     <script src="renderer.js" type="module"></script>
   </head>
   <body>
-    <header aria-label="Window title bar"></header>
+    <div id="window-drag" aria-hidden="true"></div>
     <main id="scroll">
       <section id="messages" aria-label="Conversation"></section>
       <div id="draft" class="message assistant" aria-live="off"></div>
@@ -32,9 +32,12 @@
           disabled
         ></textarea>
         <button id="send" type="submit" aria-label="Send message" disabled>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <svg id="send-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor"
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <svg id="stop-icon" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" hidden>
+            <rect x="3" y="3" width="12" height="12" rx="2" fill="currentColor" />
           </svg>
         </button>
       </form>
