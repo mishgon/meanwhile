@@ -46,7 +46,6 @@ else {
     app.setName('Meanwhile');
     if (process.platform === 'darwin') {
       systemPreferences.setUserDefault('ApplePressAndHoldEnabled', 'boolean', false);
-      app.dock?.setIcon(join(here, 'icon.png'));
     }
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([
