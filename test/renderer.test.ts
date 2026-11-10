@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import ts from 'typescript';
-import { findChatMatches } from '../src/desktop/search.js';
+import { findChatMatches, revealChatMatch } from '../src/desktop/search.js';
 
 test('thinking follows the reply lifecycle and sending stays available during generation', async t => {
   const dom = new JSDOM(readFileSync('ui/index.html', 'utf8'), { runScripts: 'outside-only', url: 'https://meanwhile.test' });
@@ -18,7 +18,7 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   const flush = () => { const callback = frame; frame = undefined; callback?.(0); };
   const sent: string[] = [];
   Object.assign(window, {
-    require: () => ({ findChatMatches }),
+    require: () => ({ findChatMatches, revealChatMatch }),
     CSS: { highlights: new Map() },
     Highlight: class { constructor(..._ranges: Range[]) {} },
     ResizeObserver: class {
@@ -192,4 +192,25 @@ test('chat search spans Markdown nodes and excludes controls', () => {
   assert.deepEqual(findChatMatches(root, 'ПРИВЕТ').map(range => range.toString()), ['Привет']);
   assert.equal(findChatMatches(root, '').length, 0);
   dom.window.close();
+});
+
+test('search reveals matches in horizontal code and table scrollers', () => {
+  for (const tag of ['pre', 'table']) {
+    const content = tag === 'pre' ? '<code>needle</code>' : '<tbody><tr><td>needle</td></tr></tbody>';
+    const dom = new JSDOM(`<main><${tag}>${content}</${tag}></main>`);
+    const root = dom.window.document.querySelector('main')!;
+    const container = dom.window.document.querySelector(tag)! as HTMLElement;
+    Object.defineProperties(container, {
+      scrollWidth: { value: 900 }, clientWidth: { value: 200 },
+    });
+    const range = dom.window.document.createRange();
+    range.selectNodeContents(dom.window.document.createTreeWalker(container, dom.window.NodeFilter.SHOW_TEXT).nextNode()!);
+    range.getBoundingClientRect = () => new dom.window.DOMRect(700 - container.scrollLeft, 50, 40, 20);
+    revealChatMatch(range, root);
+    assert.equal(container.scrollLeft, 540);
+    container.scrollLeft = 800;
+    revealChatMatch(range, root);
+    assert.equal(container.scrollLeft, 700);
+    dom.window.close();
+  }
 });

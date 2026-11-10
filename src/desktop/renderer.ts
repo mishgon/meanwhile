@@ -1,5 +1,5 @@
 import type { Preferences } from './preferences.js';
-import { findChatMatches } from './search.js';
+import { findChatMatches, revealChatMatch } from './search.js';
 import type { ChatState, ChatMessage } from '../runtime.js';
 
 declare global {
@@ -219,10 +219,7 @@ function showSearchResult(reveal: boolean) {
   CSS.highlights.set('chat-matches', new Highlight(...matches));
   const active = matches[matchIndex];
   CSS.highlights.set('chat-active-match', new Highlight(...(active ? [active] : [])));
-  if (active && reveal) {
-    const rect = active.getBoundingClientRect();
-    scroll.scrollTop += rect.top - scroll.getBoundingClientRect().top - scroll.clientHeight / 2;
-  }
+  if (active && reveal) revealChatMatch(active, scroll);
 }
 function refreshSearch() {
   if (searchBar.hidden) return;

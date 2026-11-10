@@ -24,3 +24,21 @@ export function findChatMatches(root: HTMLElement, query: string): Range[] {
   }
   return ranges;
 }
+
+/** Reveal a match in nested code/table scrollers before positioning the chat. */
+export function revealChatMatch(range: Range, scroll: HTMLElement) {
+  for (let parent = range.startContainer.parentElement;
+    parent && parent !== scroll; parent = parent.parentElement) {
+    if (parent.scrollWidth <= parent.clientWidth) continue;
+    const match = range.getBoundingClientRect();
+    const left = parent.getBoundingClientRect().left + parent.clientLeft;
+    const right = left + parent.clientWidth;
+    if (match.left < left || match.width > parent.clientWidth) {
+      parent.scrollLeft += match.left - left;
+    } else if (match.right > right) {
+      parent.scrollLeft += match.right - right;
+    }
+  }
+  const rect = range.getBoundingClientRect();
+  scroll.scrollTop += rect.top - scroll.getBoundingClientRect().top - scroll.clientHeight / 2;
+}
