@@ -15,6 +15,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ipcMain } from 'electron';
 import { AttachmentStore } from './attachments.js';
+import { trackWindowHeader } from './window-header.js';
 
 const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.meanwhile');
 const attachments = new AttachmentStore(join(agentDir, 'attachments'));
@@ -105,20 +106,7 @@ else {
         nodeIntegration: false,
       },
     });
-    // Native macOS controls are 14 DIP tall and do not scale with page zoom.
-    let headerHeight = 50;
-    const syncHeader = () => {
-      if (process.platform !== 'darwin' || !window || window.isDestroyed()) return;
-      window.setWindowButtonPosition({
-        x: 16,
-        y: Math.max(0, Math.round((headerHeight * window.webContents.getZoomFactor() - 14) / 2)),
-      });
-    };
-    window.on('show', syncHeader);
-    window.on('resize', syncHeader);
-    window.on('focus', syncHeader);
-    window.on('leave-full-screen', syncHeader);
-    window.on('sheet-end', syncHeader);
+    const updateHeaderHeight = trackWindowHeader(window);
     nativeTheme.on('updated', () => {
       window?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff');
     });
@@ -139,11 +127,7 @@ else {
       if (!command || typeof command !== 'object') return;
       const value = command as { type?: unknown; text?: unknown; url?: unknown; value?: unknown; attachments?: unknown; height?: unknown };
       if (value.type === 'header-height') {
-        if (typeof value.height === 'number' && Number.isFinite(value.height) &&
-            value.height >= 32 && value.height <= 200) {
-          headerHeight = value.height;
-          syncHeader();
-        }
+        updateHeaderHeight(value.height);
         return;
       }
       if (value.type === 'attach') {
