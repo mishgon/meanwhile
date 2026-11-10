@@ -82,3 +82,12 @@ of the pearl-white MW emblem to 93% of its previous width, centered, retaining
 its height, vertical placement, sculpted material, separating channels, and
 tile geometry and lighting. Visually checked the result before packaging.
 The white-background variant is unchanged.
+
+## Selected additional horizontal compression
+
+User selected the final preview before the circular-icon exploration. The
+rounded-square graphite tile remains; the white MW mark was requested another
+10% narrower horizontally with unchanged height, centered, preserving its two
+flowing pieces, satin material, bevels and gaps. Generated with the built-in
+image tool from the previous selected dark icon. This exact preview now replaces
+`macos-icon-dark.png`; the circular experiments were not selected.
