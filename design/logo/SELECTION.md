@@ -35,3 +35,10 @@ built-in imagegen tool from the previous tile; original logo sources remain
 unchanged. Prompt:
 
 > Edit this macOS application icon. Preserve the exact MW infinity emblem silhouette, both separate black curved pieces, their clear narrow gaps, position, size, and the white rounded-square raised tile. Change ONLY the material and relief of the flat black emblem: make it a slightly raised sculpted black graphite metal emblem with gently bevelled edges, restrained silver-gray highlights along upper edges and subtle contact shadows, so the emblem itself visibly has depth like a premium macOS app icon at Dock size. Keep its broad faces dark black, not chrome white. Front-on orthographic view, no perspective rotation, no extra borders or decoration or text. Preserve the tile shape and genuine transparent background outside the tile. Clean antialiased transparent edges.
+
+## Reflective graphite refinement
+
+The current icon replaces the near-black matte finish with smoother graphite
+reflections across the emblem's faces. Built-in imagegen edit prompt:
+
+> Refine ONLY the material of the MW infinity emblem in this macOS icon. Preserve exact emblem geometry, gaps, position, proportions, and the ivory rounded-square tile. The current emblem is excessively black and matte. Make it dark graphite polished metal with clearly visible soft silver-gray reflected light across its broad faces, like the dimensional graphite metal emblem on the ChatGPT macOS app icon. Use smooth satin reflections and curved gradients, subtle lighter gray broad upper-facing bands, darker charcoal lower-facing surfaces, crisp narrow beveled highlights. Do not use absolute black flat areas. The result should read as reflective charcoal-gray metal at 64px, not black rubber or leather. No grain, no leather texture. Keep the emblem dark enough for strong contrast with the white tile, not shiny white chrome. Front-on orthographic composition. Outside the rounded tile is pure transparency, absolutely clean smooth antialiased boundary with no stray speckles or external shadow. No text, no added motifs, do not change silhouette.
