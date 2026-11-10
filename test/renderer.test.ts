@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import ts from 'typescript';
+import { findChatMatches } from '../src/desktop/search.js';
 
 test('thinking follows the reply lifecycle and sending stays available during generation', async t => {
   const dom = new JSDOM(readFileSync('ui/index.html', 'utf8'), { runScripts: 'outside-only', url: 'https://meanwhile.test' });
@@ -11,11 +12,15 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   let receive: (state: unknown) => void = () => {};
   let queuedReceive: (state: unknown) => void = () => {};
   let stops = 0;
+  const preferenceChanges: unknown[] = [];
   let resizeViewport: () => void = () => {};
   let frame: FrameRequestCallback | undefined;
   const flush = () => { const callback = frame; frame = undefined; callback?.(0); };
   const sent: string[] = [];
   Object.assign(window, {
+    require: () => ({ findChatMatches }),
+    CSS: { highlights: new Map() },
+    Highlight: class { constructor(..._ranges: Range[]) {} },
     ResizeObserver: class {
       constructor(callback: () => void) { resizeViewport = callback; }
       observe() {}
@@ -24,6 +29,7 @@ test('thinking follows the reply lifecycle and sending stays available during ge
     marked: { parse: (text: string) => text },
     DOMPurify: { sanitize: (html: string) => html },
     meanwhile: {
+      setPreference: async (value: unknown) => { preferenceChanges.push(value); },
       stop: async () => { stops++; },
       ready: async () => undefined,
       subscribe: (callback: typeof receive) => {
@@ -36,6 +42,9 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   const script = ts.transpileModule(readFileSync('src/desktop/renderer.ts', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  window.HTMLDialogElement.prototype.close = function () { this.open = false; };
+  window.Range.prototype.getBoundingClientRect = () => new window.DOMRect();
   window.eval(`const exports = {};\n${script}`);
   await Promise.resolve();
   const thinking = window.document.getElementById('thinking')!;
@@ -144,4 +153,43 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   assert.ok(!draft.classList.contains('group-start'));
   assert.ok(draft.classList.contains('group-end'));
 
+  window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'f', metaKey: true }));
+  const searchBar = window.document.getElementById('search-bar')!;
+  const searchInput = window.document.getElementById('search-input') as HTMLInputElement;
+  assert.equal(searchBar.hidden, false);
+  assert.equal(window.document.activeElement, searchInput);
+  searchInput.value = 'Answer';
+  searchInput.dispatchEvent(new window.Event('input'));
+  assert.equal(window.document.getElementById('search-count')!.textContent, '1 / 1');
+  window.document.getElementById('search-previous')!.click();
+  assert.equal(window.document.getElementById('search-count')!.textContent, '1 / 1');
+  window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
+  assert.equal(searchBar.hidden, true);
+  assert.equal(window.document.activeElement, input);
+  assert.equal(window.document.getElementById('search-count')!.textContent, '');
+  window.document.getElementById('settings-toggle')!.click();
+  assert.equal((window.document.getElementById('settings') as HTMLDialogElement).open, true);
+  receive({ type: 'state', ready: true, busy: false, messages: [], pending: [], preferences: {
+    models: [{ provider: 'test', id: 'one', name: 'First' }], provider: 'test', model: 'one',
+    efforts: ['off', 'low'], effort: 'low',
+  } });
+  const effort = window.document.getElementById('effort-select') as HTMLSelectElement;
+  assert.equal(effort.value, 'low');
+  effort.value = 'off';
+  effort.dispatchEvent(new window.Event('change'));
+  assert.equal(JSON.stringify(preferenceChanges.at(-1)), JSON.stringify({ effort: 'off' }));
+  assert.equal((window.document.getElementById('settings-fields') as HTMLFieldSetElement).disabled, true);
+  window.document.getElementById('settings-close')!.click();
+  assert.equal((window.document.getElementById('settings') as HTMLDialogElement).open, false);
+
+});
+
+test('chat search spans Markdown nodes and excludes controls', () => {
+  const dom = new JSDOM('<main><header>Needle</header><article class="message assistant">A <b>nee</b>dle and NEEDLE. [a+b]</article><article class="message user">Привет</article><input value="needle"></main>');
+  const root = dom.window.document.querySelector('main')!;
+  assert.deepEqual(findChatMatches(root, 'needle').map(range => range.toString()), ['needle', 'NEEDLE']);
+  assert.deepEqual(findChatMatches(root, '[a+b]').map(range => range.toString()), ['[a+b]']);
+  assert.deepEqual(findChatMatches(root, 'ПРИВЕТ').map(range => range.toString()), ['Привет']);
+  assert.equal(findChatMatches(root, '').length, 0);
+  dom.window.close();
 });

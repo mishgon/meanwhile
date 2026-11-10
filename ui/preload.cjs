@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('meanwhile', {
+  setPreference: (value) => ipcRenderer.invoke('chat', { type: 'preference', value }),
   ready: () => ipcRenderer.invoke('chat', { type: 'ready' }),
   stop: () => ipcRenderer.invoke('chat', { type: 'stop' }),
   send: (text) => ipcRenderer.invoke('chat', { type: 'send', text }),

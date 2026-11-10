@@ -14,13 +14,49 @@
     <script src="renderer.js" type="module"></script>
   </head>
   <body>
-    <div id="window-drag" aria-hidden="true"></div>
+    <header id="chat-header">
+      <img src="icon.png" width="36" height="36" alt="" />
+      <h1>Meanwhile</h1>
+      <button id="search-toggle" class="icon-button" type="button" aria-label="Search chat" title="Search chat (⌘F)" aria-expanded="false" aria-controls="search-bar">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="1.8" />
+          <path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+      </button>
+      <button id="settings-toggle" class="icon-button" type="button" aria-label="Settings" title="Settings">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M9.5 3h5l.6 2.5 2 1.2 2.5-.7 2.4 4.2-1.9 1.8v2.3l1.9 1.8-2.4 4.2-2.5-.7-2 1.2-.6 2.2h-5l-.6-2.2-2-1.2-2.5.7L2 16.1l1.9-1.8V12L2 10.2 4.4 6l2.5.7 2-1.2L9.5 3Z" transform="translate(1 0) scale(.92)" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+          <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.7" />
+        </svg>
+      </button>
+    </header>
+    <form id="search-bar" role="search" hidden>
+      <input id="search-input" type="search" placeholder="Search chat…" aria-label="Search chat" autocomplete="off" />
+      <span id="search-count" role="status"></span>
+      <button id="search-previous" class="icon-button" type="button" aria-label="Previous match">↑</button>
+      <button id="search-next" class="icon-button" type="submit" aria-label="Next match">↓</button>
+      <button id="search-close" class="icon-button" type="button" aria-label="Close search">×</button>
+    </form>
     <main id="scroll">
       <section id="messages" aria-label="Conversation"></section>
       <div id="draft" class="message assistant" aria-live="off"></div>
       <div id="thinking" class="message" role="status" hidden>Thinking…</div>
       <div id="pending"></div>
     </main>
+    <dialog id="settings" aria-labelledby="settings-title">
+      <div class="settings-heading">
+        <h2 id="settings-title">Settings</h2>
+        <button id="settings-close" class="icon-button" type="button" aria-label="Close settings">×</button>
+      </div>
+      <fieldset id="settings-fields" disabled>
+        <label for="model-select">Model</label>
+        <select id="model-select"></select>
+        <label for="effort-select">Reasoning effort</label>
+        <select id="effort-select"></select>
+      </fieldset>
+      <p id="settings-status" role="status"></p>
+      <p id="settings-error" role="alert" hidden></p>
+    </dialog>
     <footer id="footer">
       <div id="error" role="alert" hidden></div>
       <form id="composer">

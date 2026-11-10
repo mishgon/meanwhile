@@ -1,9 +1,12 @@
+import type { Preferences } from './preferences.js';
+import { findChatMatches } from './search.js';
 import type { ChatState, ChatMessage } from '../runtime.js';
 
 declare global {
   interface Window {
     meanwhile: {
       stop(): Promise<void>;
+      setPreference(value: { provider: string; model: string } | { effort: string }): Promise<void>;
       ready(): Promise<Update | undefined>;
       send(text: string): Promise<void>;
       openLink(url: string): Promise<void>;
@@ -14,7 +17,7 @@ declare global {
   }
 }
 type Update =
-  | ({ type: 'state'; ready: boolean } & ChatState)
+  | ({ type: 'state'; ready: boolean; preferences?: Preferences; preferencesDisabled?: boolean; preferencesSaving?: boolean; preferenceError?: string } & ChatState)
   | { type: 'error'; error: string }
   | { type: 'draft'; draft?: ChatMessage };
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -27,6 +30,14 @@ const thinking = element('thinking');
 const pending = element('pending');
 const status = element('status');
 const error = element('error');
+const searchBar = element('search-bar');
+const searchInput = element<HTMLInputElement>('search-input');
+const searchCount = element('search-count');
+const settings = element<HTMLDialogElement>('settings');
+const settingsFields = element<HTMLFieldSetElement>('settings-fields');
+const modelSelect = element<HTMLSelectElement>('model-select');
+const effortSelect = element<HTMLSelectElement>('effort-select');
+let preferencesSaving = false;
 let ready = false;
 let seen = false;
 let busy = false;
@@ -49,7 +60,7 @@ function showError(reason: unknown) {
 function updateSend() {
   const hasText = !!input.value.trim();
   const stopping = ready && busy && !hasText;
-  send.disabled = !ready || (!hasText && !busy);
+  send.disabled = !ready || preferencesSaving || (!hasText && !busy);
   send.dataset.action = stopping ? 'stop' : hasText ? 'send' : 'idle';
   send.setAttribute('aria-label', stopping ? 'Stop reply' : 'Send message');
   element('send-icon').toggleAttribute('hidden', stopping);
@@ -70,10 +81,11 @@ function groupMessages() {
 function update(state: Update) {
   seen = true;
   if (state.type === 'draft') {
-    const follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
+    const follow = searchBar.hidden && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
     markdown(draft, state.draft?.text ?? '');
     thinking.hidden = !busy || !!state.draft?.text;
     groupMessages();
+    refreshSearch();
     if (follow) scroll.scrollTop = scroll.scrollHeight;
     return;
   }
@@ -81,6 +93,7 @@ function update(state: Update) {
     ready = false;
     busy = false;
     input.disabled = true;
+    settingsFields.disabled = true;
     updateSend();
     showError(state.error);
     status.textContent = 'Disconnected';
@@ -88,10 +101,12 @@ function update(state: Update) {
     groupMessages();
     return;
   }
-  const follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
+  const follow = searchBar.hidden && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
   const becameReady = !ready && state.ready;
   ready = state.ready;
   busy = state.busy;
+  preferencesSaving = !!state.preferencesSaving;
+  updatePreferences(state);
   input.disabled = !ready;
   state.messages.forEach((message, index) => {
     let row = messages.children[index] as HTMLElement | undefined;
@@ -123,7 +138,8 @@ function update(state: Update) {
   error.hidden = !state.error;
   error.textContent = state.error ?? '';
   updateSend();
-  if (becameReady) input.focus();
+  refreshSearch();
+  if (becameReady && searchBar.hidden) input.focus();
   if (follow) scroll.scrollTop = scroll.scrollHeight;
 }
 let frame: number | undefined;
@@ -161,7 +177,7 @@ scroll.addEventListener('scroll', () => {
 new ResizeObserver(() => {
   viewportWidth = scroll.clientWidth;
   viewportHeight = scroll.clientHeight;
-  if (followBottom) scroll.scrollTop = scroll.scrollHeight;
+  if (followBottom && searchBar.hidden) scroll.scrollTop = scroll.scrollHeight;
 }).observe(scroll);
 input.addEventListener('input', updateSend);
 input.addEventListener('keydown', (event) => {
@@ -195,3 +211,104 @@ document.addEventListener('click', (event) => {
     void window.meanwhile.openLink(link.href).catch(showError);
   }
 });
+
+let matches: Range[] = [];
+let matchIndex = 0;
+function showSearchResult(reveal: boolean) {
+  searchCount.textContent = searchInput.value ? `${matches.length ? matchIndex + 1 : 0} / ${matches.length}` : '';
+  CSS.highlights.set('chat-matches', new Highlight(...matches));
+  const active = matches[matchIndex];
+  CSS.highlights.set('chat-active-match', new Highlight(...(active ? [active] : [])));
+  if (active && reveal) {
+    const rect = active.getBoundingClientRect();
+    scroll.scrollTop += rect.top - scroll.getBoundingClientRect().top - scroll.clientHeight / 2;
+  }
+}
+function refreshSearch() {
+  if (searchBar.hidden) return;
+  matches = findChatMatches(scroll, searchInput.value);
+  matchIndex = Math.min(matchIndex, Math.max(0, matches.length - 1));
+  showSearchResult(false);
+}
+function search(next = false, forward = true) {
+  if (next && matches.length) {
+    matchIndex = (matchIndex + (forward ? 1 : -1) + matches.length) % matches.length;
+  } else {
+    matches = findChatMatches(scroll, searchInput.value);
+    matchIndex = 0;
+  }
+  showSearchResult(true);
+}
+function toggleSearch(open: boolean) {
+  searchBar.hidden = !open;
+  element('search-toggle').setAttribute('aria-expanded', String(open));
+  if (open) {
+    searchInput.focus();
+    searchInput.select();
+    if (searchInput.value) search();
+  } else {
+    searchInput.value = '';
+    search();
+    input.focus();
+  }
+}
+element('search-toggle').addEventListener('click', () => toggleSearch(searchBar.hidden));
+element('search-close').addEventListener('click', () => toggleSearch(false));
+searchInput.addEventListener('input', () => search());
+searchBar.addEventListener('submit', event => { event.preventDefault(); search(true); });
+element('search-previous').addEventListener('click', () => search(true, false));
+searchInput.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && event.shiftKey) {
+    event.preventDefault();
+    search(true, false);
+  }
+});
+document.addEventListener('keydown', event => {
+  if (settings.open) return;
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+    event.preventDefault();
+    toggleSearch(true);
+  } else if (event.key === 'Escape' && !searchBar.hidden) {
+    event.preventDefault();
+    toggleSearch(false);
+  }
+});
+element('settings-toggle').addEventListener('click', () => settings.showModal());
+element('settings-close').addEventListener('click', () => settings.close());
+function updatePreferences(state: Extract<Update, { type: 'state' }>) {
+  const value = state.preferences;
+  settingsFields.disabled = !ready || !value || !!state.preferencesDisabled;
+  element('settings-status').textContent = preferencesSaving ? 'Saving…' :
+    state.preferencesDisabled ? 'Available after the current reply finishes.' : 'Changes are saved automatically.';
+  element('settings-error').textContent = state.preferenceError ?? '';
+  element('settings-error').hidden = !state.preferenceError;
+  if (!value) return;
+  const modelsKey = JSON.stringify(value.models);
+  if (modelSelect.dataset.models !== modelsKey) {
+    modelSelect.dataset.models = modelsKey;
+    modelSelect.replaceChildren(...value.models.map(model =>
+      new Option(`${model.name} · ${model.provider}`, JSON.stringify([model.provider, model.id]))));
+  }
+  modelSelect.value = JSON.stringify([value.provider, value.model]);
+  const effortsKey = value.efforts.join(',');
+  if (effortSelect.dataset.efforts !== effortsKey) {
+    effortSelect.dataset.efforts = effortsKey;
+    effortSelect.replaceChildren(...value.efforts.map(level => new Option(level, level)));
+  }
+  effortSelect.value = value.effort;
+}
+function setPreference(value: Parameters<Window['meanwhile']['setPreference']>[0]) {
+  settingsFields.disabled = true;
+  element('settings-status').textContent = 'Saving…';
+  void window.meanwhile.setPreference(value).catch(reason => {
+    settingsFields.disabled = busy || !ready;
+    element('settings-status').textContent = '';
+    element('settings-error').hidden = false;
+    element('settings-error').textContent = String(reason);
+  });
+}
+modelSelect.addEventListener('change', () => {
+  const [provider, model] = JSON.parse(modelSelect.value) as [string, string];
+  setPreference({ provider, model });
+});
+effortSelect.addEventListener('change', () => setPreference({ effort: effortSelect.value }));
