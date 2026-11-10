@@ -16,6 +16,11 @@
   --bubble: #f0f0f0;
   --control-hover: #d6d6d6;
   --line: #d9d9d9;
+  --surface: #fff;
+  --surface-border: #ededed;
+  --message-shadow: 0 2px 6px #00000004;
+  --composer-shadow: 0 4px 20px #00000007, 0 1px 3px #00000004;
+  --header-shadow: 0 2px 8px #00000003;
   --error: #ce2c31;
 }
 * {
@@ -44,8 +49,11 @@ body {
   padding: 9px 16px 9px 96px;
   justify-content: flex-end;
   -webkit-app-region: drag;
-  border-bottom: 1px solid var(--control-hover);
-  background: var(--bubble);
+  position: relative;
+  z-index: 1;
+  border-bottom: 1px solid var(--surface-border);
+  background: var(--surface);
+  box-shadow: var(--header-shadow);
 }
 .icon-button {
   display: grid;
@@ -102,14 +110,15 @@ body {
 .message.assistant {
   padding: 8px 12px;
   border-radius: 18px;
-  margin-bottom: 3px;
+  margin-bottom: 4px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  box-shadow: var(--message-shadow);
 }
 .message.assistant {
-  background: var(--bubble);
   border-top-left-radius: 4px;
 }
 .message.user {
-  background: var(--bubble);
   margin-left: auto;
   white-space: pre-wrap;
   border-top-right-radius: 4px;
@@ -186,11 +195,16 @@ blockquote {
 }
 footer {
   grid-row: 4;
-  background: var(--bubble);
-  border-top: 1px solid var(--control-hover);
-  padding: 16px 20px;
+  background: var(--bg);
+  padding: 10px 20px 18px;
 }
 #composer {
+  min-height: 64px;
+  padding: 14px 16px;
+  border: 1px solid var(--surface-border);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--composer-shadow);
   display: flex;
   align-items: flex-end;
   gap: 16px;
@@ -259,6 +273,11 @@ select:focus {
     --bubble: #222222;
     --control-hover: #3e3e3e;
     --line: #3a3a3a;
+    --surface: #191919;
+    --surface-border: #2a2a2a;
+    --message-shadow: 0 2px 6px #00000012;
+    --composer-shadow: 0 4px 20px #00000020, 0 1px 3px #00000012;
+    --header-shadow: 0 2px 8px #00000012;
     --error: #ff9592;
   }
 }

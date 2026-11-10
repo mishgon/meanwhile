@@ -66,3 +66,10 @@ Updated `macos-icon-dark.png` through the built-in image tool. Prompt: remove
 the inset perimeter rim, retain one continuous rounded tile silhouette and
 subtle broad edge shading, preserve sculpted white MW geometry and placement.
 The chat header no longer displays either icon; both source variants are kept.
+
+## Outer bevel preview selected
+
+User selected the preview generated from the single-edge tile: a single fine
+outer highlight, predominantly top/left, plus a soft lower shadow. No inset rim.
+`macos-icon-dark.png` is now this version. Generated with the built-in image tool;
+MW silhouette and placement were requested unchanged.
