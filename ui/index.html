@@ -15,7 +15,10 @@
   </head>
   <body>
     <header id="chat-header">
-      <img src="icon.png" width="36" height="36" alt="" />
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="icon-dark.png" />
+        <img src="icon.png" width="36" height="36" alt="" />
+      </picture>
       <h1>Meanwhile</h1>
       <button id="search-toggle" class="icon-button" type="button" aria-label="Search chat" title="Search chat (⌘F)" aria-expanded="false" aria-controls="search-bar">
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -43,10 +46,18 @@
       <div id="thinking" class="message" role="status" hidden>Thinking…</div>
       <div id="pending"></div>
     </main>
-    <dialog id="settings" aria-labelledby="settings-title">
+    <div popover="auto" id="settings" aria-labelledby="settings-title">
       <div class="settings-heading">
         <h2 id="settings-title">Settings</h2>
         <button id="settings-close" class="icon-button" type="button" aria-label="Close settings">×</button>
+      </div>
+      <div class="appearance-field">
+        <label for="theme-select">Appearance</label>
+        <select id="theme-select" disabled>
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
       </div>
       <fieldset id="settings-fields" disabled>
         <label for="model-select">Model</label>
@@ -56,7 +67,7 @@
       </fieldset>
       <p id="settings-status" role="status"></p>
       <p id="settings-error" role="alert" hidden></p>
-    </dialog>
+    </div>
     <footer id="footer">
       <div id="error" role="alert" hidden></div>
       <form id="composer">

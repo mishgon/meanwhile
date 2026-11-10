@@ -9,3 +9,4 @@ await copyFile('node_modules/dompurify/dist/purify.min.js', 'dist/desktop/purify
 await chmod('dist/cli.js', 0o755);
 await cp('ui/fonts', 'dist/desktop/fonts', { recursive: true });
 await copyFile('design/logo/macos-icon.png', 'dist/desktop/icon.png');
+await copyFile('design/logo/macos-icon-dark.png', 'dist/desktop/icon-dark.png');

@@ -29,6 +29,8 @@ test('thinking follows the reply lifecycle and sending stays available during ge
     marked: { parse: (text: string) => text },
     DOMPurify: { sanitize: (html: string) => html },
     meanwhile: {
+      getTheme: async () => 'system',
+      setTheme: async (value: string) => { preferenceChanges.push({ theme: value }); },
       setPreference: async (value: unknown) => { preferenceChanges.push(value); },
       stop: async () => { stops++; },
       ready: async () => undefined,
@@ -42,11 +44,22 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   const script = ts.transpileModule(readFileSync('src/desktop/renderer.ts', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-  window.HTMLDialogElement.prototype.close = function () { this.open = false; };
+  const originalMatches = window.HTMLElement.prototype.matches;
+  window.HTMLElement.prototype.matches = function (selector: string) {
+    return selector === ':popover-open' ? this.hasAttribute('data-open') : originalMatches.call(this, selector);
+  };
+  window.HTMLElement.prototype.togglePopover = function () { return this.toggleAttribute('data-open'); };
+  window.HTMLElement.prototype.hidePopover = function () { this.removeAttribute('data-open'); };
   window.Range.prototype.getBoundingClientRect = () => new window.DOMRect();
   window.eval(`const exports = {};\n${script}`);
   await Promise.resolve();
+  const theme = window.document.getElementById('theme-select') as HTMLSelectElement;
+  assert.equal(theme.value, 'system');
+  assert.equal(theme.disabled, false);
+  theme.value = 'dark';
+  theme.dispatchEvent(new window.Event('change'));
+  await Promise.resolve();
+  assert.deepEqual(preferenceChanges.pop(), { theme: 'dark' });
   const thinking = window.document.getElementById('thinking')!;
   const draft = window.document.getElementById('draft')!;
   const action = window.document.getElementById('send') as HTMLButtonElement;
@@ -168,7 +181,7 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   assert.equal(window.document.activeElement, input);
   assert.equal(window.document.getElementById('search-count')!.textContent, '');
   window.document.getElementById('settings-toggle')!.click();
-  assert.equal((window.document.getElementById('settings') as HTMLDialogElement).open, true);
+  assert.equal(window.document.getElementById('settings')!.matches(':popover-open'), true);
   receive({ type: 'state', ready: true, busy: false, messages: [], pending: [], preferences: {
     models: [{ provider: 'test', id: 'one', name: 'First' }], provider: 'test', model: 'one',
     efforts: ['off', 'low'], effort: 'low',
@@ -180,7 +193,7 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   assert.equal(JSON.stringify(preferenceChanges.at(-1)), JSON.stringify({ effort: 'off' }));
   assert.equal((window.document.getElementById('settings-fields') as HTMLFieldSetElement).disabled, true);
   window.document.getElementById('settings-close')!.click();
-  assert.equal((window.document.getElementById('settings') as HTMLDialogElement).open, false);
+  assert.equal(window.document.getElementById('settings')!.matches(':popover-open'), false);
 
 });
 

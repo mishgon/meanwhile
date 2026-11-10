@@ -12,6 +12,7 @@
   --bg: #fff;
   --fg: #202020;
   --muted: #646464;
+  --placeholder: #999999;
   --panel: #e8e8e8;
   --bubble: #f0f0f0;
   --line: #d9d9d9;
@@ -42,7 +43,7 @@ body {
   gap: 10px;
   min-height: 56px;
   padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--bubble);
   background: var(--bg);
 }
 #chat-header h1 {
@@ -70,7 +71,7 @@ body {
   align-items: center;
   gap: 6px;
   padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--bubble);
 }
 #search-input {
   flex: 1;
@@ -190,7 +191,7 @@ blockquote {
 footer {
   grid-row: 4;
   background: var(--bg);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--bubble);
   padding: 16px 20px;
 }
 #composer {
@@ -214,7 +215,7 @@ textarea {
   padding: 6px 0;
 }
 textarea::placeholder {
-  color: var(--muted);
+  color: var(--placeholder);
 }
 button {
   font: inherit;
@@ -295,8 +296,13 @@ button:focus-visible {
   color: HighlightText;
 }
 
-dialog {
-  width: min(420px, calc(100vw - 40px));
+#settings {
+  position: fixed;
+  inset: 60px 16px auto auto;
+  margin: 0;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  width: min(300px, calc(100vw - 40px));
   padding: 20px;
   border: 0;
   border-radius: 16px;
@@ -304,9 +310,7 @@ dialog {
   background: var(--bg);
   box-shadow: 0 12px 48px #0003;
 }
-dialog::backdrop {
-  background: #0004;
-}
+#chat-header picture { display: flex; }
 .settings-heading {
   display: flex;
   align-items: center;
@@ -318,7 +322,7 @@ dialog::backdrop {
   font-size: 17px;
   font-weight: 600;
 }
-#settings-fields {
+#settings-fields, .appearance-field {
   display: grid;
   gap: 10px;
   padding: 0;
@@ -326,10 +330,10 @@ dialog::backdrop {
   border: 0;
   min-width: 0;
 }
-#settings-fields label {
+#settings label {
   font-size: 13px;
 }
-#settings-fields select {
+#settings select {
   width: 100%;
   min-width: 0;
   margin-bottom: 8px;

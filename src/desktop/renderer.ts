@@ -6,6 +6,8 @@ declare global {
   interface Window {
     meanwhile: {
       stop(): Promise<void>;
+      getTheme(): Promise<string>;
+      setTheme(value: string): Promise<void>;
       setPreference(value: { provider: string; model: string } | { effort: string }): Promise<void>;
       ready(): Promise<Update | undefined>;
       send(text: string): Promise<void>;
@@ -33,7 +35,7 @@ const error = element('error');
 const searchBar = element('search-bar');
 const searchInput = element<HTMLInputElement>('search-input');
 const searchCount = element('search-count');
-const settings = element<HTMLDialogElement>('settings');
+const settings = element('settings');
 const settingsFields = element<HTMLFieldSetElement>('settings-fields');
 const modelSelect = element<HTMLSelectElement>('model-select');
 const effortSelect = element<HTMLSelectElement>('effort-select');
@@ -261,7 +263,7 @@ searchInput.addEventListener('keydown', event => {
   }
 });
 document.addEventListener('keydown', event => {
-  if (settings.open) return;
+  if (settings.matches(':popover-open')) return;
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
     event.preventDefault();
     toggleSearch(true);
@@ -270,8 +272,8 @@ document.addEventListener('keydown', event => {
     toggleSearch(false);
   }
 });
-element('settings-toggle').addEventListener('click', () => settings.showModal());
-element('settings-close').addEventListener('click', () => settings.close());
+element('settings-toggle').addEventListener('click', () => settings.togglePopover());
+element('settings-close').addEventListener('click', () => settings.hidePopover());
 function updatePreferences(state: Extract<Update, { type: 'state' }>) {
   const value = state.preferences;
   settingsFields.disabled = !ready || !value || !!state.preferencesDisabled;
@@ -309,3 +311,16 @@ modelSelect.addEventListener('change', () => {
   setPreference({ provider, model });
 });
 effortSelect.addEventListener('change', () => setPreference({ effort: effortSelect.value }));
+
+const themeSelect = element<HTMLSelectElement>('theme-select');
+void window.meanwhile.getTheme().then(value => {
+  themeSelect.value = value;
+  themeSelect.disabled = false;
+}).catch(showError);
+themeSelect.addEventListener('change', () => {
+  themeSelect.disabled = true;
+  void window.meanwhile.setTheme(themeSelect.value).catch(async reason => {
+    themeSelect.value = await window.meanwhile.getTheme();
+    showError(reason);
+  }).finally(() => { themeSelect.disabled = false; });
+});
