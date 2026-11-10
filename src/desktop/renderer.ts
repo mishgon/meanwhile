@@ -144,6 +144,19 @@ void window.meanwhile
     if (state && !seen) enqueue(state);
   })
   .catch(showError);
+// Remember intentional scrolling separately from viewport changes caused by the composer.
+let followBottom = true;
+let viewportWidth = scroll.clientWidth;
+let viewportHeight = scroll.clientHeight;
+scroll.addEventListener('scroll', () => {
+  if (scroll.clientWidth !== viewportWidth || scroll.clientHeight !== viewportHeight) return;
+  followBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
+});
+new ResizeObserver(() => {
+  viewportWidth = scroll.clientWidth;
+  viewportHeight = scroll.clientHeight;
+  if (followBottom) scroll.scrollTop = scroll.scrollHeight;
+}).observe(scroll);
 input.addEventListener('input', updateSend);
 input.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {

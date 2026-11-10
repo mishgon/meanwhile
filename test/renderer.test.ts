@@ -11,11 +11,15 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   let receive: (state: unknown) => void = () => {};
   let queuedReceive: (state: unknown) => void = () => {};
   let chooseDesign: (design: string) => void = () => {};
+  let resizeViewport: () => void = () => {};
   let frame: FrameRequestCallback | undefined;
   const flush = () => { const callback = frame; frame = undefined; callback?.(0); };
   const sent: string[] = [];
   Object.assign(window, {
-    ResizeObserver: class { observe() {} },
+    ResizeObserver: class {
+      constructor(callback: () => void) { resizeViewport = callback; }
+      observe() {}
+    },
     requestAnimationFrame: (callback: FrameRequestCallback) => { frame = callback; return 1; },
     marked: { parse: (text: string) => text },
     DOMPurify: { sanitize: (html: string) => html },
@@ -42,6 +46,25 @@ test('thinking follows the reply lifecycle and sending stays available during ge
     type: 'state', ready: true, messages: [], pending: [], busy,
   });
 
+  const scroll = window.document.getElementById('scroll')!;
+  let height = 600;
+  Object.defineProperties(scroll, {
+    clientHeight: { get: () => height },
+    scrollHeight: { get: () => 1200 },
+  });
+  scroll.scrollTop = 600;
+  resizeViewport();
+  scroll.scrollTop = 600;
+  scroll.dispatchEvent(new window.Event('scroll'));
+  height = 440;
+  scroll.dispatchEvent(new window.Event('scroll'));
+  resizeViewport();
+  assert.equal(scroll.scrollTop, 1200);
+  scroll.scrollTop = 100;
+  scroll.dispatchEvent(new window.Event('scroll'));
+  height = 400;
+  resizeViewport();
+  assert.equal(scroll.scrollTop, 100);
   assert.equal(window.document.documentElement.dataset.design, 'ink');
   chooseDesign('paper');
   assert.equal(window.document.documentElement.dataset.design, 'paper');
