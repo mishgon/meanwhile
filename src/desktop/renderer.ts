@@ -231,7 +231,12 @@ function showSearchResult(reveal: boolean) {
   CSS.highlights.set('chat-matches', new Highlight(...matches));
   const active = matches[matchIndex];
   CSS.highlights.set('chat-active-match', new Highlight(...(active ? [active] : [])));
-  if (active && reveal) revealChatMatch(active, scroll);
+  if (active && reveal) {
+    const visibleHeight = Math.max(0, Math.min(
+      scroll.clientHeight, footer.getBoundingClientRect().top - scroll.getBoundingClientRect().top,
+    ));
+    revealChatMatch(active, scroll, visibleHeight);
+  }
 }
 function refreshSearch() {
   if (searchBar.hidden) return;

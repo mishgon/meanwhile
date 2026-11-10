@@ -231,3 +231,16 @@ test('search reveals matches in horizontal code and table scrollers', () => {
     dom.window.close();
   }
 });
+
+
+test('search centers matches above a floating composer', () => {
+  const dom = new JSDOM('<main>needle</main>');
+  const root = dom.window.document.querySelector('main')!;
+  Object.defineProperty(root, 'clientHeight', { value: 350 });
+  const range = dom.window.document.createRange();
+  range.selectNodeContents(root);
+  range.getBoundingClientRect = () => new dom.window.DOMRect(0, 500, 40, 20);
+  revealChatMatch(range, root, 160);
+  assert.equal(root.scrollTop, 420);
+  dom.window.close();
+});
