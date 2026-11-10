@@ -44,17 +44,6 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   const script = ts.transpileModule(readFileSync('src/desktop/renderer.ts', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  const originalMatches = window.HTMLElement.prototype.matches;
-  window.HTMLElement.prototype.matches = function (selector: string) {
-    return selector === ':popover-open' ? this.hasAttribute('data-open') : originalMatches.call(this, selector);
-  };
-  // JSDOM does not implement declarative popover invokers.
-  const settingsToggle = window.document.getElementById('settings-toggle')!;
-  assert.equal(settingsToggle.getAttribute('popovertarget'), 'settings');
-  settingsToggle.addEventListener('click', () => {
-    window.document.getElementById('settings')!.toggleAttribute('data-open');
-  });
-  window.HTMLElement.prototype.hidePopover = function () { this.removeAttribute('data-open'); };
   window.Range.prototype.getBoundingClientRect = () => new window.DOMRect();
   window.eval(`const exports = {};\n${script}`);
   await Promise.resolve();
@@ -186,7 +175,10 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   assert.equal(window.document.activeElement, input);
   assert.equal(window.document.getElementById('search-count')!.textContent, '');
   window.document.getElementById('settings-toggle')!.click();
-  assert.equal(window.document.getElementById('settings')!.matches(':popover-open'), true);
+  assert.equal(window.document.getElementById('settings')!.hidden, false);
+  assert.equal(scroll.hidden, true);
+  assert.equal(window.document.getElementById('header-title')!.textContent, 'Settings');
+  assert.equal(window.document.getElementById('footer')!.hidden, true);
   receive({ type: 'state', ready: true, busy: false, messages: [], pending: [], preferences: {
     models: [{ provider: 'test', id: 'one', name: 'First' }], provider: 'test', model: 'one',
     efforts: ['off', 'low'], effort: 'low',
@@ -198,7 +190,9 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   assert.equal(JSON.stringify(preferenceChanges.at(-1)), JSON.stringify({ effort: 'off' }));
   assert.equal((window.document.getElementById('settings-fields') as HTMLFieldSetElement).disabled, true);
   window.document.getElementById('settings-close')!.click();
-  assert.equal(window.document.getElementById('settings')!.matches(':popover-open'), false);
+  assert.equal(window.document.getElementById('settings')!.hidden, true);
+  assert.equal(scroll.hidden, false);
+  assert.equal(window.document.getElementById('header-title')!.textContent, 'Meanwhile');
 
 });
 
