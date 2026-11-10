@@ -42,3 +42,11 @@ The current icon replaces the near-black matte finish with smoother graphite
 reflections across the emblem's faces. Built-in imagegen edit prompt:
 
 > Refine ONLY the material of the MW infinity emblem in this macOS icon. Preserve exact emblem geometry, gaps, position, proportions, and the ivory rounded-square tile. The current emblem is excessively black and matte. Make it dark graphite polished metal with clearly visible soft silver-gray reflected light across its broad faces, like the dimensional graphite metal emblem on the ChatGPT macOS app icon. Use smooth satin reflections and curved gradients, subtle lighter gray broad upper-facing bands, darker charcoal lower-facing surfaces, crisp narrow beveled highlights. Do not use absolute black flat areas. The result should read as reflective charcoal-gray metal at 64px, not black rubber or leather. No grain, no leather texture. Keep the emblem dark enough for strong contrast with the white tile, not shiny white chrome. Front-on orthographic composition. Outside the rounded tile is pure transparency, absolutely clean smooth antialiased boundary with no stray speckles or external shadow. No text, no added motifs, do not change silhouette.
+
+## Restrained satin finish
+
+The current `macos-icon.png` reduces the bright broad reflections to a nearly
+uniform dark graphite face, with depth concentrated at the bevel. Built-in
+imagegen edit prompt:
+
+> Precise material correction ONLY to the MW infinity emblem in this icon. Preserve its exact silhouette, two pieces, separating gaps, scale, position, and ivory rounded tile. Remove the broad shiny silver/white reflection patches completely. The emblem must have an almost uniform dark cool graphite face, approximate #41434b, with very subtle tonal variation only between #35373e and #555761. Depth should be suggested mainly by a tiny softly beveled edge and a restrained contact shadow, not by inflated shiny rounded surfaces. Narrow muted graphite edge highlights, never white or bright silver. Think refined dark satin enamel with a flat broad face and a small bevel, NOT chrome, polished steel, liquid metal, glossy rubber, or a balloon. Overall dark and clearly legible on the white tile, neither pure black nor pale gray. Keep tile unchanged. Clean transparent exterior, smooth antialiased silhouette, no speckles. No text or new elements.
