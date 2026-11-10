@@ -54,7 +54,8 @@ imagegen edit prompt:
 ## Dark appearance variant
 
 `macos-icon-dark.png` is generated with the built-in image tool from the current
-`macos-icon.png`. Used in the chat header for dark appearance; Dock unchanged.
+`macos-icon.png`. Used for the application/Dock and the light chat header. The unchanged white
+`macos-icon.png` is used in the dark chat header.
 Prompt: preserve the exact tile and MW silhouette, change ivory to near-black
 satin charcoal and MW to raised pearl white, restrained bevels and reflections,
 transparent exterior, no text or dramatic chrome gradients.

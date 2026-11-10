@@ -12,7 +12,6 @@
   --bg: #fff;
   --fg: #202020;
   --muted: #646464;
-  --placeholder: #999999;
   --panel: #e8e8e8;
   --bubble: #f0f0f0;
   --line: #d9d9d9;
@@ -215,7 +214,8 @@ textarea {
   padding: 6px 0;
 }
 textarea::placeholder {
-  color: var(--placeholder);
+  color: var(--bubble);
+  opacity: 1;
 }
 button {
   font: inherit;
@@ -297,31 +297,16 @@ button:focus-visible {
 }
 
 #settings {
-  position: fixed;
-  inset: 60px 16px auto auto;
-  margin: 0;
-  max-height: calc(100vh - 80px);
-  overflow-y: auto;
-  width: min(300px, calc(100vw - 40px));
-  padding: 20px;
-  border: 0;
-  border-radius: 16px;
-  color: var(--fg);
-  background: var(--bg);
-  box-shadow: 0 12px 48px #0003;
+  grid-row: 3 / 5;
+  min-height: 0;
+  overflow: auto;
+  padding: 28px 24px;
+}
+.settings-content {
+  max-width: 440px;
+  margin: 0 auto;
 }
 #chat-header picture { display: flex; }
-.settings-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
-.settings-heading h2 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-}
 #settings-fields, .appearance-field {
   display: grid;
   gap: 10px;

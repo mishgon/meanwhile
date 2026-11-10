@@ -263,7 +263,10 @@ searchInput.addEventListener('keydown', event => {
   }
 });
 document.addEventListener('keydown', event => {
-  if (settings.matches(':popover-open')) return;
+  if (!settings.hidden) {
+    if (event.key === 'Escape') { event.preventDefault(); showSettings(false); }
+    return;
+  }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
     event.preventDefault();
     toggleSearch(true);
@@ -272,12 +275,30 @@ document.addEventListener('keydown', event => {
     toggleSearch(false);
   }
 });
-element('settings-close').addEventListener('click', () => settings.hidePopover());
+let chatScrollTop = 0;
+function showSettings(open: boolean) {
+  if (open) {
+    chatScrollTop = scroll.scrollTop;
+    toggleSearch(false);
+  }
+  settings.hidden = !open;
+  scroll.hidden = open;
+  element('footer').hidden = open;
+  element('header-icon').hidden = open;
+  element('search-toggle').hidden = open;
+  element('settings-toggle').hidden = open;
+  element('settings-close').hidden = !open;
+  element('header-title').textContent = open ? 'Settings' : 'Meanwhile';
+  if (!open) scroll.scrollTop = chatScrollTop;
+  element(open ? 'settings-close' : 'settings-toggle').focus();
+}
+element('settings-toggle').addEventListener('click', () => showSettings(true));
+element('settings-close').addEventListener('click', () => showSettings(false));
 function updatePreferences(state: Extract<Update, { type: 'state' }>) {
   const value = state.preferences;
   settingsFields.disabled = !ready || !value || !!state.preferencesDisabled;
   element('settings-status').textContent = preferencesSaving ? 'Saving…' :
-    state.preferencesDisabled ? 'Available after the current reply finishes.' : 'Changes are saved automatically.';
+    state.preferencesDisabled ? 'Available after the current reply finishes.' : '';
   element('settings-error').textContent = state.preferenceError ?? '';
   element('settings-error').hidden = !state.preferenceError;
   if (!value) return;
