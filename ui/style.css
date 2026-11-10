@@ -1,20 +1,20 @@
-/* Ink uses contours; Paper uses separate surfaces. Both share one layout. */
+/* Both designs separate messages with surfaces and spacing, without outlines. */
 :root {
   color-scheme: light dark;
   --bg: #fff;
   --fg: #171717;
   --muted: #737373;
   --panel: #f4f4f4;
-  --incoming: #fff;
+  --incoming: #f3f3f3;
+  --composer: #fff;
   --outgoing: #171717;
   --outgoing-text: #fff;
-  --bubble-line: #d1d1d1;
   --line: #e5e5e5;
   --error: #a33b32;
 }
 :root[data-design="paper"] {
   --bg: #f4f4f2;
-  --bubble-line: transparent;
+  --incoming: #fff;
 }
 * {
   box-sizing: border-box;
@@ -52,7 +52,6 @@ header {
 .message.user,
 .message.assistant {
   padding: 10px 14px;
-  border: 1px solid var(--bubble-line);
   border-radius: 16px;
   margin-bottom: 5px;
 }
@@ -63,7 +62,6 @@ header {
 .message.user {
   background: var(--outgoing);
   color: var(--outgoing-text);
-  border-color: transparent;
   margin-left: auto;
   white-space: pre-wrap;
   border-bottom-right-radius: 6px;
@@ -139,8 +137,7 @@ blockquote {
   color: var(--muted);
 }
 footer {
-  background: var(--incoming);
-  border-top: 1px solid var(--line);
+  background: var(--composer);
   padding: 14px 24px;
 }
 #composer {
@@ -165,10 +162,6 @@ textarea {
 }
 textarea::placeholder {
   color: var(--muted);
-}
-#composer:focus-within #send:not(:disabled) {
-  outline: 1px solid var(--fg);
-  outline-offset: 3px;
 }
 button {
   font: inherit;
@@ -217,17 +210,16 @@ button:focus-visible {
     --fg: #f5f5f5;
     --muted: #aaa;
     --panel: #232323;
-    --incoming: #101010;
+    --incoming: #242424;
+    --composer: #101010;
     --outgoing: #f5f5f5;
     --outgoing-text: #101010;
-    --bubble-line: #444;
     --line: #303030;
     --error: #f39185;
   }
   :root[data-design="paper"] {
     --bg: #101010;
     --incoming: #202020;
-    --bubble-line: transparent;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
