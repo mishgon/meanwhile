@@ -95,7 +95,7 @@ else {
       minHeight: 400,
       title: '',
       titleBarStyle: 'hidden',
-      trafficLightPosition: { x: 16, y: 17 },
+      trafficLightPosition: { x: 16, y: 18 },
       backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff',
       show: false,
       webPreferences: {
@@ -105,6 +105,20 @@ else {
         nodeIntegration: false,
       },
     });
+    // Native macOS controls are 14 DIP tall and do not scale with page zoom.
+    let headerHeight = 50;
+    const syncHeader = () => {
+      if (process.platform !== 'darwin' || !window || window.isDestroyed()) return;
+      window.setWindowButtonPosition({
+        x: 16,
+        y: Math.max(0, Math.round((headerHeight * window.webContents.getZoomFactor() - 14) / 2)),
+      });
+    };
+    window.on('show', syncHeader);
+    window.on('resize', syncHeader);
+    window.on('focus', syncHeader);
+    window.on('leave-full-screen', syncHeader);
+    window.on('sheet-end', syncHeader);
     nativeTheme.on('updated', () => {
       window?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff');
     });
@@ -123,7 +137,15 @@ else {
         return;
       }
       if (!command || typeof command !== 'object') return;
-      const value = command as { type?: unknown; text?: unknown; url?: unknown; value?: unknown; attachments?: unknown };
+      const value = command as { type?: unknown; text?: unknown; url?: unknown; value?: unknown; attachments?: unknown; height?: unknown };
+      if (value.type === 'header-height') {
+        if (typeof value.height === 'number' && Number.isFinite(value.height) &&
+            value.height >= 32 && value.height <= 200) {
+          headerHeight = value.height;
+          syncHeader();
+        }
+        return;
+      }
       if (value.type === 'attach') {
         const result = await dialog.showOpenDialog(window, { properties: ['openFile', 'multiSelections'] });
         return result.canceled ? [] : attachments.import(result.filePaths);

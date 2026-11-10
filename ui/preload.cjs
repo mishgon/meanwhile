@@ -14,3 +14,17 @@ contextBridge.exposeInMainWorld('meanwhile', {
     return () => ipcRenderer.removeListener('chat-state', listener);
   },
 });
+
+// Page zoom changes CSS-to-DIP scaling without changing the header's CSS height.
+window.addEventListener('DOMContentLoaded', () => {
+  const header = document.getElementById('chat-header');
+  if (!header) return;
+  const syncHeader = () => {
+    void ipcRenderer.invoke('chat', {
+      type: 'header-height', height: header.getBoundingClientRect().height,
+    }).catch(console.error);
+  };
+  new ResizeObserver(syncHeader).observe(header);
+  window.addEventListener('resize', syncHeader);
+  syncHeader();
+});
