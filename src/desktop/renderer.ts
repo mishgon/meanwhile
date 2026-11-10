@@ -177,11 +177,20 @@ scroll.addEventListener('scroll', () => {
   if (scroll.clientWidth !== viewportWidth || scroll.clientHeight !== viewportHeight) return;
   followBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
 });
-new ResizeObserver(() => {
+const footer = element('footer');
+let composerHeight = 0;
+const layoutObserver = new ResizeObserver(() => {
+  const height = footer.getBoundingClientRect().height;
+  if (height && height !== composerHeight) {
+    composerHeight = height;
+    scroll.style.setProperty('--composer-height', `${height}px`);
+  }
   viewportWidth = scroll.clientWidth;
   viewportHeight = scroll.clientHeight;
   if (followBottom && searchBar.hidden) scroll.scrollTop = scroll.scrollHeight;
-}).observe(scroll);
+});
+layoutObserver.observe(scroll);
+layoutObserver.observe(footer);
 input.addEventListener('input', updateSend);
 input.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -222,7 +231,12 @@ function showSearchResult(reveal: boolean) {
   CSS.highlights.set('chat-matches', new Highlight(...matches));
   const active = matches[matchIndex];
   CSS.highlights.set('chat-active-match', new Highlight(...(active ? [active] : [])));
-  if (active && reveal) revealChatMatch(active, scroll);
+  if (active && reveal) {
+    const visibleHeight = Math.max(0, Math.min(
+      scroll.clientHeight, footer.getBoundingClientRect().top - scroll.getBoundingClientRect().top,
+    ));
+    revealChatMatch(active, scroll, visibleHeight);
+  }
 }
 function refreshSearch() {
   if (searchBar.hidden) return;

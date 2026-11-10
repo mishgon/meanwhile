@@ -26,7 +26,7 @@ export function findChatMatches(root: HTMLElement, query: string): Range[] {
 }
 
 /** Reveal a match in nested code/table scrollers before positioning the chat. */
-export function revealChatMatch(range: Range, scroll: HTMLElement) {
+export function revealChatMatch(range: Range, scroll: HTMLElement, visibleHeight = scroll.clientHeight) {
   for (let parent = range.startContainer.parentElement;
     parent && parent !== scroll; parent = parent.parentElement) {
     if (parent.scrollWidth <= parent.clientWidth) continue;
@@ -40,5 +40,5 @@ export function revealChatMatch(range: Range, scroll: HTMLElement) {
     }
   }
   const rect = range.getBoundingClientRect();
-  scroll.scrollTop += rect.top - scroll.getBoundingClientRect().top - scroll.clientHeight / 2;
+  scroll.scrollTop += rect.top - scroll.getBoundingClientRect().top - visibleHeight / 2;
 }
