@@ -222,10 +222,11 @@ footer > * { pointer-events: auto; }
   background: var(--surface);
   box-shadow: var(--composer-shadow);
   display: flex;
-  align-items: flex-end;
-  gap: 16px;
+  flex-direction: column;
+  gap: 10px;
 }
 textarea {
+  width: 100%;
   field-sizing: content;
   flex: 1;
   min-width: 0;
@@ -399,3 +400,34 @@ select:focus {
   transform: translateY(-70%) rotate(45deg);
   pointer-events: none;
 }
+
+#composer-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+#attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  max-height: 100px;
+  overflow: auto;
+}
+.attachment {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 6px 4px 10px;
+  border-radius: 10px;
+  background: var(--surface-border);
+  font-size: 13px;
+}
+.attachment span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachment .icon-button { width: 24px; height: 24px; }

@@ -17,6 +17,9 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   let frame: FrameRequestCallback | undefined;
   const flush = () => { const callback = frame; frame = undefined; callback?.(0); };
   const sent: string[] = [];
+  const sentFiles: string[][] = [];
+  let failSend = false;
+  let pickedFiles = [{ id: 'one', name: 'отчёт.txt', path: '/attachments/one/отчёт.txt' }];
   Object.assign(window, {
     require: () => ({ findChatMatches, revealChatMatch }),
     CSS: { highlights: new Map() },
@@ -38,7 +41,12 @@ test('thinking follows the reply lifecycle and sending stays available during ge
         queuedReceive = callback;
         receive = state => { callback(state); flush(); };
       },
-      send: async (text: string) => { sent.push(text); },
+      attach: async () => pickedFiles,
+      send: async (text: string, files: string[] = []) => {
+        if (failSend) throw new Error('Disconnected');
+        sent.push(text);
+        sentFiles.push(files);
+      },
     },
   });
   const script = ts.transpileModule(readFileSync('src/desktop/renderer.ts', 'utf8'), {
@@ -198,6 +206,36 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   assert.equal(window.document.getElementById('settings')!.hidden, true);
   assert.equal(scroll.hidden, false);
 
+  state(false);
+  input.value = '';
+  const attach = window.document.getElementById('attach') as HTMLButtonElement;
+  const attachments = window.document.getElementById('attachments')!;
+  attach.click();
+  assert.equal(action.disabled, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(attachments.textContent, 'отчёт.txt×');
+  assert.equal(action.hidden, false);
+  attachments.querySelector('button')!.click();
+  assert.equal(attachments.hidden, true);
+  assert.equal(action.hidden, true);
+  pickedFiles = [];
+  attach.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(attachments.hidden, true);
+  pickedFiles = [{ id: 'one', name: 'отчёт.txt', path: '/attachments/one/отчёт.txt' }];
+  attach.click();
+  await new Promise(resolve => setImmediate(resolve));
+  failSend = true;
+  window.document.getElementById('composer')!.dispatchEvent(new window.Event('submit'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(attachments.textContent, 'отчёт.txt×');
+  failSend = false;
+  state(true);
+  assert.equal(action.getAttribute('aria-label'), 'Send message');
+  window.document.getElementById('composer')!.dispatchEvent(new window.Event('submit'));
+  assert.equal(sent.at(-1), '');
+  assert.equal(JSON.stringify(sentFiles.at(-1)), '["one"]');
+  assert.equal(attachments.hidden, true);
 
 });
 

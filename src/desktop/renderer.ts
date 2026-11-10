@@ -1,3 +1,4 @@
+import type { Attachment } from './attachments.js';
 import type { Preferences } from './preferences.js';
 import { findChatMatches, revealChatMatch } from './search.js';
 import type { ChatState, ChatMessage } from '../runtime.js';
@@ -10,7 +11,8 @@ declare global {
       setTheme(value: string): Promise<void>;
       setPreference(value: { provider: string; model: string } | { effort: string }): Promise<void>;
       ready(): Promise<Update | undefined>;
-      send(text: string): Promise<void>;
+      attach(): Promise<Attachment[]>;
+      send(text: string, attachments?: string[]): Promise<void>;
       openLink(url: string): Promise<void>;
       subscribe(callback: (state: Update) => void): () => void;
     };
@@ -25,6 +27,9 @@ type Update =
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = element<HTMLTextAreaElement>('input');
 const send = element<HTMLButtonElement>('send');
+const attach = element<HTMLButtonElement>('attach');
+let attached: Attachment[] = [];
+let attaching = false;
 const scroll = element('scroll');
 const messages = element('messages');
 const draft = element('draft');
@@ -60,9 +65,10 @@ function showError(reason: unknown) {
   error.hidden = false;
 }
 function updateSend() {
-  const hasText = !!input.value.trim();
+  const hasText = !!input.value.trim() || attached.length > 0;
   const stopping = ready && busy && !hasText;
-  send.disabled = !ready || preferencesSaving || (!hasText && !busy);
+  attach.disabled = !ready || attaching;
+  send.disabled = !ready || preferencesSaving || attaching || (!hasText && !busy);
   send.hidden = !hasText && !stopping;
   send.dataset.action = stopping ? 'stop' : hasText ? 'send' : 'idle';
   send.setAttribute('aria-label', stopping ? 'Stop reply' : 'Send message');
@@ -191,25 +197,62 @@ const layoutObserver = new ResizeObserver(() => {
 });
 layoutObserver.observe(scroll);
 layoutObserver.observe(footer);
+function renderAttachments() {
+  const list = element('attachments');
+  list.hidden = !attached.length;
+  list.replaceChildren(...attached.map(file => {
+    const chip = document.createElement('div');
+    chip.className = 'attachment';
+    const label = document.createElement('span');
+    label.textContent = file.name;
+    label.title = file.path;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'icon-button';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', `Remove ${file.name}`);
+    remove.addEventListener('click', () => {
+      attached = attached.filter(item => item.id !== file.id);
+      renderAttachments();
+      updateSend();
+    });
+    chip.append(label, remove);
+    return chip;
+  }));
+}
+attach.addEventListener('click', async () => {
+  attaching = true;
+  updateSend();
+  try {
+    attached.push(...await window.meanwhile.attach());
+    renderAttachments();
+  } catch (reason) { showError(reason); }
+  finally { attaching = false; updateSend(); input.focus(); }
+});
 input.addEventListener('input', updateSend);
 input.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
-    if (!input.value.trim()) return;
+    if (!input.value.trim() && !attached.length) return;
     element<HTMLFormElement>('composer').requestSubmit();
   }
 });
 element('composer').addEventListener('submit', (event) => {
   event.preventDefault();
-  if (!ready) return;
-  if (!input.value.trim()) {
+  if (!ready || preferencesSaving || attaching) return;
+  if (!input.value.trim() && !attached.length) {
     if (busy) void window.meanwhile.stop().catch(showError);
     return;
   }
   const text = input.value;
+  const files = attached;
+  attached = [];
+  renderAttachments();
   input.value = '';
   updateSend();
-  void window.meanwhile.send(text).catch((reason) => {
+  void window.meanwhile.send(text, files.map(file => file.id)).catch((reason) => {
+    attached = [...files, ...attached];
+    renderAttachments();
     input.value = text + (input.value ? `\n${input.value}` : '');
     updateSend();
     showError(reason);

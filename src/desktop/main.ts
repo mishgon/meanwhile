@@ -1,5 +1,6 @@
 import {
   app,
+  dialog,
   BrowserWindow,
   Menu,
   nativeTheme,
@@ -13,8 +14,10 @@ import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ipcMain } from 'electron';
+import { AttachmentStore } from './attachments.js';
 
 const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.meanwhile');
+const attachments = new AttachmentStore(join(agentDir, 'attachments'));
 app.setPath('userData', join(agentDir, 'electron'));
 process.on('SIGTERM', () => app.quit());
 
@@ -112,7 +115,7 @@ else {
     window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
       callback(false),
     );
-    ipcMain.handle('chat', (event, command: unknown) => {
+    ipcMain.handle('chat', async (event, command: unknown) => {
       if (
         event.sender !== window?.webContents ||
         event.senderFrame !== window.webContents.mainFrame
@@ -120,7 +123,11 @@ else {
         return;
       }
       if (!command || typeof command !== 'object') return;
-      const value = command as { type?: unknown; text?: unknown; url?: unknown; value?: unknown };
+      const value = command as { type?: unknown; text?: unknown; url?: unknown; value?: unknown; attachments?: unknown };
+      if (value.type === 'attach') {
+        const result = await dialog.showOpenDialog(window, { properties: ['openFile', 'multiSelections'] });
+        return result.canceled ? [] : attachments.import(result.filePaths);
+      }
       if (value.type === 'ready') return state;
       if (value.type === 'get-theme') return nativeTheme.themeSource;
       if (value.type === 'theme') {
@@ -131,14 +138,15 @@ else {
         nativeTheme.themeSource = value.value;
         return;
       }
-      if (value.type === 'send' && typeof value.text === 'string' && value.text.trim()) {
+      if (value.type === 'send' && typeof value.text === 'string') {
         if (value.text.length > 100_000) {
           throw new Error('Message is too long. Split it into messages under 100,000 characters.');
         }
         if (quitting || !backend || stopped) {
           throw new Error('Meanwhile is not connected. Reopen the application.');
         }
-        backend.postMessage({ type: 'send', text: value.text });
+        const text = attachments.message(value.text, value.attachments ?? []);
+        if (text.trim()) backend.postMessage({ type: 'send', text });
       } else if (value.type === 'stop') {
         if (!quitting && backend && !stopped) backend.postMessage({ type: 'stop' });
       } else if (value.type === 'preference') {
