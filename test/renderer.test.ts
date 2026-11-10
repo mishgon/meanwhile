@@ -10,7 +10,7 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   const { window } = dom;
   let receive: (state: unknown) => void = () => {};
   let queuedReceive: (state: unknown) => void = () => {};
-  let chooseDesign: (design: string) => void = () => {};
+  let stops = 0;
   let resizeViewport: () => void = () => {};
   let frame: FrameRequestCallback | undefined;
   const flush = () => { const callback = frame; frame = undefined; callback?.(0); };
@@ -24,7 +24,7 @@ test('thinking follows the reply lifecycle and sending stays available during ge
     marked: { parse: (text: string) => text },
     DOMPurify: { sanitize: (html: string) => html },
     meanwhile: {
-      onDesign: (callback: typeof chooseDesign) => { chooseDesign = callback; },
+      stop: async () => { stops++; },
       ready: async () => undefined,
       subscribe: (callback: typeof receive) => {
         queuedReceive = callback;
@@ -65,12 +65,6 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   height = 400;
   resizeViewport();
   assert.equal(scroll.scrollTop, 100);
-  assert.equal(window.document.documentElement.dataset.design, 'ink');
-  chooseDesign('paper');
-  assert.equal(window.document.documentElement.dataset.design, 'paper');
-  assert.equal(window.localStorage.getItem('chat-design'), 'paper');
-  chooseDesign('unknown');
-  assert.equal(window.document.documentElement.dataset.design, 'paper');
 
   state(false);
   assert.equal(thinking.hidden, true);
@@ -81,10 +75,15 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   assert.equal(thinking.parentElement?.id, 'scroll');
   assert.equal(draft.nextElementSibling, thinking);
   assert.equal(window.document.getElementById('status')!.textContent, '');
-  assert.equal(action.disabled, true);
-  assert.equal(action.getAttribute('aria-label'), 'Send message');
+  assert.equal(action.disabled, false);
+  assert.equal(action.getAttribute('aria-label'), 'Stop reply');
+  assert.equal(action.dataset.action, 'stop');
+  assert.equal(window.document.getElementById('stop-icon')!.hasAttribute('hidden'), false);
+  assert.equal(window.document.getElementById('send-icon')!.hasAttribute('hidden'), true);
   action.click();
+  assert.equal(stops, 1);
   input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  assert.equal(stops, 1, 'Empty Enter must not stop a reply');
   input.value = 'Next task';
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
   assert.equal(action.getAttribute('aria-label'), 'Send message');
@@ -93,7 +92,7 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   action.click();
   assert.deepEqual(sent, ['Next task']);
   assert.equal(input.value, '');
-  assert.equal(action.getAttribute('aria-label'), 'Send message');
+  assert.equal(action.getAttribute('aria-label'), 'Stop reply');
   assert.equal(action.type, 'submit');
 
   receive({ type: 'draft', draft: { role: 'assistant', text: 'Hello' } });
@@ -102,8 +101,8 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   receive({ type: 'draft', draft: { role: 'assistant', text: 'Hello' } });
   assert.equal(draft.firstChild, textNode);
   assert.equal(thinking.hidden, true);
-  assert.equal(action.disabled, true);
-  assert.equal(action.getAttribute('aria-label'), 'Send message');
+  assert.equal(action.disabled, false);
+  assert.equal(action.getAttribute('aria-label'), 'Stop reply');
   receive({ type: 'draft' });
   assert.equal(thinking.hidden, false);
   state(false);

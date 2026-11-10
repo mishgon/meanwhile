@@ -38,6 +38,8 @@ port.on('message', ({ data }) => {
       }
       send({ type: 'closed' });
     })().catch(fail);
+  } else if (data?.type === 'stop' && chat && !closing) {
+    void chat.session.abort().then(publish).catch(fail);
   } else if (
     data?.type === 'send' &&
     typeof data.text === 'string' &&
