@@ -48,7 +48,12 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   window.HTMLElement.prototype.matches = function (selector: string) {
     return selector === ':popover-open' ? this.hasAttribute('data-open') : originalMatches.call(this, selector);
   };
-  window.HTMLElement.prototype.togglePopover = function () { return this.toggleAttribute('data-open'); };
+  // JSDOM does not implement declarative popover invokers.
+  const settingsToggle = window.document.getElementById('settings-toggle')!;
+  assert.equal(settingsToggle.getAttribute('popovertarget'), 'settings');
+  settingsToggle.addEventListener('click', () => {
+    window.document.getElementById('settings')!.toggleAttribute('data-open');
+  });
   window.HTMLElement.prototype.hidePopover = function () { this.removeAttribute('data-open'); };
   window.Range.prototype.getBoundingClientRect = () => new window.DOMRect();
   window.eval(`const exports = {};\n${script}`);

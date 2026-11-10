@@ -272,7 +272,6 @@ document.addEventListener('keydown', event => {
     toggleSearch(false);
   }
 });
-element('settings-toggle').addEventListener('click', () => settings.togglePopover());
 element('settings-close').addEventListener('click', () => settings.hidePopover());
 function updatePreferences(state: Extract<Update, { type: 'state' }>) {
   const value = state.preferences;
