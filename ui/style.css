@@ -13,7 +13,8 @@
   --fg: #202020;
   --muted: #646464;
   --panel: #e8e8e8;
-  --bubble: #dedede;
+  --bubble: #f0f0f0;
+  --control-hover: #dedede;
   --line: #d9d9d9;
   --error: #ce2c31;
 }
@@ -43,7 +44,7 @@ body {
   justify-content: flex-end;
   -webkit-app-region: drag;
   border-bottom: 1px solid var(--bubble);
-  background: var(--bg);
+  background: var(--bubble);
 }
 .icon-button {
   display: grid;
@@ -58,7 +59,7 @@ body {
   color: var(--fg);
 }
 .icon-button:hover:not(:disabled) {
-  background: var(--bubble);
+  background: var(--control-hover);
 }
 #search-bar {
   display: flex;
@@ -184,7 +185,7 @@ blockquote {
 }
 footer {
   grid-row: 4;
-  background: var(--bg);
+  background: var(--bubble);
   border-top: 1px solid var(--bubble);
   padding: 16px 20px;
 }
@@ -209,7 +210,7 @@ textarea {
   padding: 6px 0;
 }
 textarea::placeholder {
-  color: var(--bubble);
+  color: var(--control-hover);
   opacity: 1;
 }
 button {
@@ -226,11 +227,11 @@ button:disabled {
 }
 button:focus-visible {
   outline: none;
-  background: var(--bubble);
+  background: var(--control-hover);
 }
 select:focus {
   outline: none;
-  background-color: var(--bubble);
+  background-color: var(--control-hover);
 }
 #status {
   font-size: 11px;
@@ -254,7 +255,8 @@ select:focus {
     --fg: #eeeeee;
     --muted: #b4b4b4;
     --panel: #2a2a2a;
-    --bubble: #363636;
+    --bubble: #222222;
+    --control-hover: #363636;
     --line: #3a3a3a;
     --error: #ff9592;
   }
@@ -319,9 +321,10 @@ select:focus {
 }
 .setting-row label { flex-shrink: 0; }
 #settings select {
-  max-width: 60%;
+  appearance: none;
+  width: 100%;
   min-width: 0;
-  padding: 8px 12px;
+  padding: 8px 34px 8px 12px;
   border: 0;
   border-radius: 8px;
   background-color: transparent;
@@ -330,8 +333,8 @@ select:focus {
   text-overflow: ellipsis;
   cursor: pointer;
 }
-#settings select:hover { background-color: var(--bubble); }
-#settings select:focus { background-color: var(--bubble); }
+#settings select:hover { background-color: var(--control-hover); }
+#settings select:focus { background-color: var(--control-hover); }
 #settings select:disabled { cursor: default; opacity: .5; }
 #settings-status, #settings-error {
   margin: 12px 0 0;
@@ -339,3 +342,21 @@ select:focus {
   color: var(--muted);
 }
 #settings-error { color: var(--error); }
+
+.select-control {
+  position: relative;
+  max-width: 60%;
+  min-width: 0;
+}
+.select-control::after {
+  content: '';
+  position: absolute;
+  right: 13px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
