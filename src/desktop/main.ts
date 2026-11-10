@@ -55,13 +55,6 @@ else {
           submenu: [
             { role: 'about' },
             { type: 'separator' },
-            {
-              label: 'Open settings folder',
-              click: () => {
-                void shell.openPath(agentDir);
-              },
-            },
-            { type: 'separator' },
             { role: 'hide' },
             { role: 'hideOthers' },
             { role: 'unhide' },
@@ -87,8 +80,7 @@ else {
       height: 860,
       minWidth: 460,
       minHeight: 400,
-      title: 'Meanwhile',
-      titleBarStyle: 'hiddenInset',
+      title: '',
       backgroundColor: nativeTheme.shouldUseDarkColors ? '#111111' : '#ffffff',
       show: false,
       webPreferences: {
@@ -101,6 +93,7 @@ else {
     nativeTheme.on('updated', () => {
       window?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#111111' : '#ffffff');
     });
+    window.on('page-title-updated', event => event.preventDefault());
     window.once('ready-to-show', () => window?.show());
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', (event) => event.preventDefault());
@@ -115,7 +108,7 @@ else {
         return;
       }
       if (!command || typeof command !== 'object') return;
-      const value = command as { type?: unknown; text?: unknown; url?: unknown };
+      const value = command as { type?: unknown; text?: unknown; url?: unknown; value?: unknown };
       if (value.type === 'ready') return state;
       if (value.type === 'send' && typeof value.text === 'string' && value.text.trim()) {
         if (value.text.length > 100_000) {
@@ -127,6 +120,9 @@ else {
         backend.postMessage({ type: 'send', text: value.text });
       } else if (value.type === 'stop') {
         if (!quitting && backend && !stopped) backend.postMessage({ type: 'stop' });
+      } else if (value.type === 'preference') {
+        if (quitting || !backend || stopped) throw new Error('Meanwhile is not connected.');
+        backend.postMessage({ type: 'preference', value: value.value });
       } else if (value.type === 'link' && typeof value.url === 'string') {
         const url = new URL(value.url);
         if (url.protocol === 'https:' || url.protocol === 'http:') {

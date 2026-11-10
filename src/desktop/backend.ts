@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { changePreference, preferences } from './preferences.js';
 import { chatMessage, chatState, openChat, type ChatMessage } from '../runtime.js';
 
 const port = process.parentPort;
@@ -12,11 +13,19 @@ let closing = false;
 let ready = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let initializing: Promise<void>;
+let preferenceChange: Promise<void> | undefined;
+let preferenceError: string | undefined;
 
 function publish() {
   clearTimeout(timer);
   timer = undefined;
-  if (chat && !closing) send({ type: 'state', ready, ...chatState(chat.session), draft, error });
+  if (chat && !closing) send({
+    type: 'state', ready, ...chatState(chat.session), draft, error,
+    preferences: preferences(chat.session),
+    preferencesDisabled: !chat.session.isIdle || !!preferenceChange,
+    preferencesSaving: !!preferenceChange,
+    preferenceError,
+  });
 }
 function fail(reason: unknown) {
   error = reason instanceof Error ? reason.message : String(reason);
@@ -30,6 +39,7 @@ port.on('message', ({ data }) => {
     clearTimeout(timer);
     void (async () => {
       await initializing;
+      await preferenceChange;
       if (chat) {
         await chat.session.extensionRunner.emit({ type: 'session_shutdown', reason: 'quit' });
         await chat.session.abort();
@@ -38,6 +48,15 @@ port.on('message', ({ data }) => {
       }
       send({ type: 'closed' });
     })().catch(fail);
+  } else if (data?.type === 'preference' && chat && !closing) {
+    if (preferenceChange) return;
+    preferenceError = undefined;
+    const current = chat;
+    preferenceChange = changePreference(current.session, data.value)
+      .then(() => current.settingsManager.flush())
+      .catch(reason => { preferenceError = reason instanceof Error ? reason.message : String(reason); })
+      .finally(() => { preferenceChange = undefined; publish(); });
+    publish();
   } else if (data?.type === 'stop' && chat && !closing) {
     void chat.session.abort().then(publish).catch(fail);
   } else if (
@@ -48,10 +67,14 @@ port.on('message', ({ data }) => {
     !closing
   ) {
     error = undefined;
-    void chat.session
-      .prompt(data.text, {
-        streamingBehavior: 'steer',
-        expandPromptTemplates: false,
+    const current = chat;
+    void (preferenceChange ?? Promise.resolve())
+      .then(() => {
+        if (closing) return;
+        return current.session.prompt(data.text, {
+          streamingBehavior: 'steer',
+          expandPromptTemplates: false,
+        });
       })
       .catch(fail);
   }
