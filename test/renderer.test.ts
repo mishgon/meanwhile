@@ -5,20 +5,26 @@ import { JSDOM } from 'jsdom';
 import ts from 'typescript';
 
 test('thinking follows the reply lifecycle and sending stays available during generation', async t => {
-  const dom = new JSDOM(readFileSync('ui/index.html', 'utf8'), { runScripts: 'outside-only' });
+  const dom = new JSDOM(readFileSync('ui/index.html', 'utf8'), { runScripts: 'outside-only', url: 'https://meanwhile.test' });
   t.after(() => dom.window.close());
   const { window } = dom;
   let receive: (state: unknown) => void = () => {};
   let queuedReceive: (state: unknown) => void = () => {};
+  let chooseDesign: (design: string) => void = () => {};
+  let resizeViewport: () => void = () => {};
   let frame: FrameRequestCallback | undefined;
   const flush = () => { const callback = frame; frame = undefined; callback?.(0); };
   const sent: string[] = [];
   Object.assign(window, {
-    ResizeObserver: class { observe() {} },
+    ResizeObserver: class {
+      constructor(callback: () => void) { resizeViewport = callback; }
+      observe() {}
+    },
     requestAnimationFrame: (callback: FrameRequestCallback) => { frame = callback; return 1; },
     marked: { parse: (text: string) => text },
     DOMPurify: { sanitize: (html: string) => html },
     meanwhile: {
+      onDesign: (callback: typeof chooseDesign) => { chooseDesign = callback; },
       ready: async () => undefined,
       subscribe: (callback: typeof receive) => {
         queuedReceive = callback;
@@ -39,6 +45,32 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   const state = (busy: boolean) => receive({
     type: 'state', ready: true, messages: [], pending: [], busy,
   });
+
+  const scroll = window.document.getElementById('scroll')!;
+  let height = 600;
+  Object.defineProperties(scroll, {
+    clientHeight: { get: () => height },
+    scrollHeight: { get: () => 1200 },
+  });
+  scroll.scrollTop = 600;
+  resizeViewport();
+  scroll.scrollTop = 600;
+  scroll.dispatchEvent(new window.Event('scroll'));
+  height = 440;
+  scroll.dispatchEvent(new window.Event('scroll'));
+  resizeViewport();
+  assert.equal(scroll.scrollTop, 1200);
+  scroll.scrollTop = 100;
+  scroll.dispatchEvent(new window.Event('scroll'));
+  height = 400;
+  resizeViewport();
+  assert.equal(scroll.scrollTop, 100);
+  assert.equal(window.document.documentElement.dataset.design, 'ink');
+  chooseDesign('paper');
+  assert.equal(window.document.documentElement.dataset.design, 'paper');
+  assert.equal(window.localStorage.getItem('chat-design'), 'paper');
+  chooseDesign('unknown');
+  assert.equal(window.document.documentElement.dataset.design, 'paper');
 
   state(false);
   assert.equal(thinking.hidden, true);

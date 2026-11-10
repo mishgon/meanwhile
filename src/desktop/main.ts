@@ -2,6 +2,7 @@ import {
   app,
   BrowserWindow,
   Menu,
+  nativeTheme,
   shell,
   systemPreferences,
   utilityProcess,
@@ -72,6 +73,14 @@ else {
         {
           label: 'View',
           submenu: [
+            {
+              label: 'Chat design',
+              submenu: ['Ink', 'Paper'].map(label => ({
+                label,
+                click: () => window?.webContents.send('chat-design', label.toLowerCase()),
+              })),
+            },
+            { type: 'separator' },
             { role: 'resetZoom' },
             { role: 'zoomIn' },
             { role: 'zoomOut' },
@@ -88,7 +97,7 @@ else {
       minHeight: 400,
       title: 'Meanwhile',
       titleBarStyle: 'hiddenInset',
-      backgroundColor: '#faf9f6',
+      backgroundColor: nativeTheme.shouldUseDarkColors ? '#101010' : '#ffffff',
       show: false,
       webPreferences: {
         preload: join(here, 'preload.cjs'),
@@ -96,6 +105,9 @@ else {
         contextIsolation: true,
         nodeIntegration: false,
       },
+    });
+    nativeTheme.on('updated', () => {
+      window?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#101010' : '#ffffff');
     });
     window.once('ready-to-show', () => window?.show());
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
