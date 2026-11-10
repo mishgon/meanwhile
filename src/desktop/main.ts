@@ -93,7 +93,7 @@ else {
       title: '',
       titleBarStyle: 'hidden',
       trafficLightPosition: { x: 16, y: 17 },
-      backgroundColor: nativeTheme.shouldUseDarkColors ? '#111111' : '#ffffff',
+      backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff',
       show: false,
       webPreferences: {
         preload: join(here, 'preload.cjs'),
@@ -103,7 +103,7 @@ else {
       },
     });
     nativeTheme.on('updated', () => {
-      window?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#111111' : '#ffffff');
+      window?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff');
     });
     window.on('page-title-updated', event => event.preventDefault());
     window.once('ready-to-show', () => window?.show());

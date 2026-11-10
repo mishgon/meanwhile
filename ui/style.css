@@ -1,5 +1,4 @@
-/* Radix Colors: Gray 3/6/11/12, Green 9, Red 9/11.
- * https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale */
+/* Neutral surfaces with theme-specific contrast for text and controls. */
 @font-face {
   font-family: Inter;
   src: url("fonts/InterVariable.woff2") format("woff2");
@@ -110,7 +109,9 @@ body {
 }
 .message.user,
 .message.assistant {
-  padding: 8px 12px;
+  padding: 10px 14px;
+  font-size: 16px;
+  line-height: 1.55;
   border-radius: var(--card-radius);
   margin-bottom: 4px;
   background: var(--surface);
@@ -135,13 +136,21 @@ body {
   border-bottom-right-radius: 4px;
 }
 .message p {
-  margin: 0 0 10px;
+  margin: 0 0 12px;
 }
 .message p:first-child {
   margin-top: 0;
 }
 .message p:last-child {
   margin-bottom: 0;
+}
+.message ul,
+.message ol {
+  padding-left: 24px;
+  margin: 12px 0;
+}
+.message li + li {
+  margin-top: 4px;
 }
 .message h1,
 .message h2,
@@ -225,7 +234,8 @@ textarea {
   background: transparent;
   color: inherit;
   font: inherit;
-  line-height: 1.45;
+  font-size: 16px;
+  line-height: 1.55;
   padding: 6px 0;
 }
 textarea::placeholder {
@@ -270,15 +280,15 @@ select:focus {
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #111111;
-    --fg: #eeeeee;
+    --bg: #1e1e1e;
+    --fg: #e8e8e8;
     --muted: #b4b4b4;
-    --panel: #2a2a2a;
-    --bubble: #222222;
-    --control-hover: #3e3e3e;
+    --panel: #2c2c2c;
+    --bubble: #282828;
+    --control-hover: #565656;
     --line: #3a3a3a;
-    --surface: #191919;
-    --surface-border: #2a2a2a;
+    --surface: #242424;
+    --surface-border: #333333;
     --message-shadow: 0 2px 6px #00000012;
     --composer-shadow: 0 4px 20px #00000020, 0 1px 3px #00000012;
     --header-shadow: 0 2px 8px #00000012;
