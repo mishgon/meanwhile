@@ -182,7 +182,7 @@ button {
   place-items: center;
   border-radius: 50%;
   background: var(--bubble);
-  color: var(--muted);
+  color: var(--fg);
   width: 34px;
   height: 34px;
   font-size: 22px;
