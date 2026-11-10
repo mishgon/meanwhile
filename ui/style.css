@@ -13,10 +13,8 @@
   --fg: #202020;
   --muted: #646464;
   --panel: #e8e8e8;
-  --bubble: #f0f0f0;
+  --bubble: #dedede;
   --line: #d9d9d9;
-  --send: #30a46c;
-  --stop: #e5484d;
   --error: #ce2c31;
 }
 * {
@@ -40,16 +38,12 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 56px;
-  padding: 8px 16px;
+  height: 50px;
+  padding: 9px 16px 9px 96px;
+  justify-content: flex-end;
+  -webkit-app-region: drag;
   border-bottom: 1px solid var(--bubble);
   background: var(--bg);
-}
-#chat-header h1 {
-  flex: 1;
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
 }
 .icon-button {
   display: grid;
@@ -58,7 +52,8 @@ body {
   height: 32px;
   flex-shrink: 0;
   padding: 0;
-  border-radius: 8px;
+  border-radius: 50%;
+  -webkit-app-region: no-drag;
   background: transparent;
   color: var(--fg);
 }
@@ -223,31 +218,19 @@ button {
   border: 0;
 }
 #send {
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--bubble);
-  color: var(--fg);
-  width: 34px;
-  height: 34px;
-  font-size: 22px;
-  line-height: 1;
-  flex-shrink: 0;
-}
-#send[data-action="send"] {
-  background: var(--send);
-  color: #fff;
-}
-#send[data-action="stop"] {
-  background: var(--stop);
-  color: #fff;
+  width: 32px;
+  height: 32px;
 }
 button:disabled {
   cursor: default;
 }
 button:focus-visible {
-  outline: 2px solid var(--muted);
-  outline-offset: 3px;
+  outline: none;
+  background: var(--bubble);
+}
+select:focus {
+  outline: none;
+  background-color: var(--bubble);
 }
 #status {
   font-size: 11px;
@@ -271,7 +254,7 @@ button:focus-visible {
     --fg: #eeeeee;
     --muted: #b4b4b4;
     --panel: #2a2a2a;
-    --bubble: #222222;
+    --bubble: #363636;
     --line: #3a3a3a;
     --error: #ff9592;
   }
@@ -300,40 +283,59 @@ button:focus-visible {
   grid-row: 3 / 5;
   min-height: 0;
   overflow: auto;
-  padding: 28px 24px;
+  padding: 32px 24px;
 }
 .settings-content {
-  max-width: 440px;
+  max-width: 720px;
   margin: 0 auto;
 }
-#chat-header picture { display: flex; }
-#settings-fields, .appearance-field {
-  display: grid;
-  gap: 10px;
-  padding: 0;
+#settings h1 {
+  font-size: 28px;
+  font-weight: 600;
+  margin: 0 0 32px;
+}
+#settings h2 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 28px 0 12px;
+}
+.settings-group {
+  border: 1px solid var(--bubble);
+  border-radius: 16px;
+  padding: 0 18px;
   margin: 0;
-  border: 0;
   min-width: 0;
 }
-#settings label {
-  font-size: 13px;
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 68px;
+  padding: 14px 0;
 }
+.setting-row + .setting-row {
+  border-top: 1px solid var(--bubble);
+}
+.setting-row label { flex-shrink: 0; }
 #settings select {
-  width: 100%;
+  max-width: 60%;
   min-width: 0;
-  margin-bottom: 8px;
-  padding: 9px;
+  padding: 8px 12px;
   border: 0;
   border-radius: 8px;
-  background: var(--bubble);
+  background-color: transparent;
   color: var(--fg);
   font: inherit;
+  text-overflow: ellipsis;
+  cursor: pointer;
 }
+#settings select:hover { background-color: var(--bubble); }
+#settings select:focus { background-color: var(--bubble); }
+#settings select:disabled { cursor: default; opacity: .5; }
 #settings-status, #settings-error {
   margin: 12px 0 0;
   font-size: 12px;
   color: var(--muted);
 }
-#settings-error {
-  color: var(--error);
-}
+#settings-error { color: var(--error); }
