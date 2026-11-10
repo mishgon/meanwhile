@@ -32,6 +32,7 @@ html {
   background: var(--bg);
 }
 body {
+  position: relative;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   margin: 0;
@@ -93,10 +94,10 @@ body {
   white-space: nowrap;
 }
 #scroll {
-  grid-row: 3;
+  grid-row: 3 / 5;
   min-height: 0;
   overflow: auto;
-  padding: 16px 20px;
+  padding: 16px 20px calc(var(--composer-height, 92px) + 16px);
   scrollbar-gutter: stable;
   overflow-anchor: auto;
 }
@@ -194,10 +195,12 @@ blockquote {
   color: var(--muted);
 }
 footer {
-  grid-row: 4;
-  background: var(--bg);
+  position: absolute;
+  inset: auto 0 0;
+  pointer-events: none;
   padding: 10px 20px 18px;
 }
+footer > * { pointer-events: auto; }
 #composer {
   min-height: 64px;
   padding: 14px 16px;
