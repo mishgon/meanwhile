@@ -1,8 +1,8 @@
 /* Neutral surfaces with theme-specific contrast for text and controls. */
 @font-face {
-  font-family: Manrope;
-  src: url("fonts/Manrope-Variable.ttf") format("truetype");
-  font-weight: 200 800;
+  font-family: Onest;
+  src: url("fonts/Onest-Variable.ttf") format("truetype");
+  font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
@@ -40,7 +40,7 @@ body {
   overflow: hidden;
   background: var(--bg);
   color: var(--fg);
-  font: 15px/1.45 Manrope, sans-serif;
+  font: 15px/1.45 Onest, sans-serif;
 }
 #chat-header {
   display: flex;
@@ -212,6 +212,9 @@ footer {
 }
 footer > * { pointer-events: auto; }
 #composer {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
   min-height: 64px;
   padding: 14px 16px;
   border: 1px solid var(--surface-border);
