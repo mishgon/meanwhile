@@ -17,6 +17,7 @@
   --control-hover: #d6d6d6;
   --line: #d9d9d9;
   --surface: #fff;
+  --card-radius: 18px;
   --surface-border: #ededed;
   --message-shadow: 0 2px 6px #00000004;
   --composer-shadow: 0 4px 20px #00000007, 0 1px 3px #00000004;
@@ -110,7 +111,7 @@ body {
 .message.user,
 .message.assistant {
   padding: 8px 12px;
-  border-radius: 18px;
+  border-radius: var(--card-radius);
   margin-bottom: 4px;
   background: var(--surface);
   border: 1px solid var(--surface-border);
@@ -205,7 +206,7 @@ footer > * { pointer-events: auto; }
   min-height: 64px;
   padding: 14px 16px;
   border: 1px solid var(--surface-border);
-  border-radius: 24px;
+  border-radius: var(--card-radius);
   background: var(--surface);
   box-shadow: var(--composer-shadow);
   display: flex;
@@ -325,8 +326,10 @@ select:focus {
   margin: 28px 0 12px;
 }
 .settings-group {
-  background: var(--bubble);  border: 1px solid var(--bubble);
-  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--card-radius);
+  box-shadow: var(--message-shadow);
   padding: 0 18px;
   margin: 0;
   min-width: 0;
@@ -340,7 +343,7 @@ select:focus {
   padding: 14px 0;
 }
 .setting-row + .setting-row {
-  border-top: 1px solid var(--control-hover);
+  border-top: 1px solid var(--surface-border);
 }
 .setting-row label { flex-shrink: 0; }
 #settings select {
@@ -356,8 +359,8 @@ select:focus {
   text-overflow: ellipsis;
   cursor: pointer;
 }
-#settings select:hover { background-color: var(--control-hover); }
-#settings select:focus { background-color: var(--control-hover); }
+#settings select:hover { background-color: var(--surface-border); }
+#settings select:focus { background-color: var(--surface-border); }
 #settings select:disabled { cursor: default; opacity: .5; }
 #settings-status, #settings-error {
   margin: 12px 0 0;
