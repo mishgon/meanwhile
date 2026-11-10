@@ -5,11 +5,12 @@ import { JSDOM } from 'jsdom';
 import ts from 'typescript';
 
 test('thinking follows the reply lifecycle and sending stays available during generation', async t => {
-  const dom = new JSDOM(readFileSync('ui/index.html', 'utf8'), { runScripts: 'outside-only' });
+  const dom = new JSDOM(readFileSync('ui/index.html', 'utf8'), { runScripts: 'outside-only', url: 'https://meanwhile.test' });
   t.after(() => dom.window.close());
   const { window } = dom;
   let receive: (state: unknown) => void = () => {};
   let queuedReceive: (state: unknown) => void = () => {};
+  let chooseDesign: (design: string) => void = () => {};
   let frame: FrameRequestCallback | undefined;
   const flush = () => { const callback = frame; frame = undefined; callback?.(0); };
   const sent: string[] = [];
@@ -19,6 +20,7 @@ test('thinking follows the reply lifecycle and sending stays available during ge
     marked: { parse: (text: string) => text },
     DOMPurify: { sanitize: (html: string) => html },
     meanwhile: {
+      onDesign: (callback: typeof chooseDesign) => { chooseDesign = callback; },
       ready: async () => undefined,
       subscribe: (callback: typeof receive) => {
         queuedReceive = callback;
@@ -39,6 +41,13 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   const state = (busy: boolean) => receive({
     type: 'state', ready: true, messages: [], pending: [], busy,
   });
+
+  assert.equal(window.document.documentElement.dataset.design, 'ink');
+  chooseDesign('paper');
+  assert.equal(window.document.documentElement.dataset.design, 'paper');
+  assert.equal(window.localStorage.getItem('chat-design'), 'paper');
+  chooseDesign('unknown');
+  assert.equal(window.document.documentElement.dataset.design, 'paper');
 
   state(false);
   assert.equal(thinking.hidden, true);

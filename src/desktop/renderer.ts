@@ -3,6 +3,7 @@ import type { ChatState, ChatMessage } from '../runtime.js';
 declare global {
   interface Window {
     meanwhile: {
+      onDesign(callback: (design: string) => void): void;
       ready(): Promise<Update | undefined>;
       send(text: string): Promise<void>;
       openLink(url: string): Promise<void>;
@@ -45,9 +46,7 @@ function showError(reason: unknown) {
   error.textContent = reason instanceof Error ? reason.message : String(reason);
   error.hidden = false;
 }
-function resize() {
-  input.style.height = 'auto';
-  input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
+function updateSend() {
   send.disabled = !ready || !input.value.trim();
 }
 function groupMessages() {
@@ -76,7 +75,7 @@ function update(state: Update) {
     ready = false;
     busy = false;
     input.disabled = true;
-    resize();
+    updateSend();
     showError(state.error);
     status.textContent = 'Disconnected';
     thinking.hidden = true;
@@ -117,7 +116,7 @@ function update(state: Update) {
   groupMessages();
   error.hidden = !state.error;
   error.textContent = state.error ?? '';
-  resize();
+  updateSend();
   if (becameReady) input.focus();
   if (follow) scroll.scrollTop = scroll.scrollHeight;
 }
@@ -145,16 +144,7 @@ void window.meanwhile
     if (state && !seen) enqueue(state);
   })
   .catch(showError);
-input.addEventListener('input', resize);
-window.addEventListener('resize', resize);
-new ResizeObserver(() => {
-  const follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
-  document.documentElement.style.setProperty(
-    '--composer-height',
-    `${element('footer').offsetHeight}px`,
-  );
-  if (follow) scroll.scrollTop = scroll.scrollHeight;
-}).observe(element('footer'));
+input.addEventListener('input', updateSend);
 input.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
@@ -166,10 +156,10 @@ element('composer').addEventListener('submit', (event) => {
   if (!ready || !input.value.trim()) return;
   const text = input.value;
   input.value = '';
-  resize();
+  updateSend();
   void window.meanwhile.send(text).catch((reason) => {
     input.value = text + (input.value ? `\n${input.value}` : '');
-    resize();
+    updateSend();
     showError(reason);
   });
   input.focus();
@@ -181,3 +171,11 @@ document.addEventListener('click', (event) => {
     void window.meanwhile.openLink(link.href).catch(showError);
   }
 });
+
+function setDesign(design: string) {
+  if (design !== 'ink' && design !== 'paper') return;
+  document.documentElement.dataset.design = design;
+  localStorage.setItem('chat-design', design);
+}
+setDesign(localStorage.getItem('chat-design') ?? 'ink');
+window.meanwhile.onDesign(setDesign);
