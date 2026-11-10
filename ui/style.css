@@ -1,9 +1,16 @@
 /* Neutral surfaces with theme-specific contrast for text and controls. */
 @font-face {
-  font-family: Inter;
-  src: url("fonts/InterVariable.woff2") format("woff2");
-  font-weight: 100 900;
+  font-family: "Open Sans";
+  src: url("fonts/OpenSans-Variable.ttf") format("truetype");
+  font-weight: 300 800;
   font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Open Sans";
+  src: url("fonts/OpenSans-Italic-Variable.ttf") format("truetype");
+  font-weight: 300 800;
+  font-style: italic;
   font-display: swap;
 }
 :root {
@@ -40,7 +47,7 @@ body {
   overflow: hidden;
   background: var(--bg);
   color: var(--fg);
-  font: 15px/1.45 Inter, sans-serif;
+  font: 15px/1.45 "Open Sans", sans-serif;
 }
 #chat-header {
   display: flex;
