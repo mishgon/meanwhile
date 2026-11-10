@@ -5,7 +5,8 @@ contextBridge.exposeInMainWorld('meanwhile', {
   setPreference: (value) => ipcRenderer.invoke('chat', { type: 'preference', value }),
   ready: () => ipcRenderer.invoke('chat', { type: 'ready' }),
   stop: () => ipcRenderer.invoke('chat', { type: 'stop' }),
-  send: (text) => ipcRenderer.invoke('chat', { type: 'send', text }),
+  attach: () => ipcRenderer.invoke('chat', { type: 'attach' }),
+  send: (text, attachments = []) => ipcRenderer.invoke('chat', { type: 'send', text, attachments }),
   openLink: (url) => ipcRenderer.invoke('chat', { type: 'link', url }),
   subscribe: (callback) => {
     const listener = (_event, state) => callback(state);

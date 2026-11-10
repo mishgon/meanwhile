@@ -42,6 +42,14 @@ Closing the window or quitting disconnects Meanwhile; workers may continue in
 the Codex daemon. Reopen
 the app to resume the conversation and collect new reports.
 
+Use the paperclip below the message to attach files. Meanwhile copies each file
+into its own directory under `~/.meanwhile/attachments/`, preserving the original
+filename. Sending includes the name, copied path and working directory in the
+conversation so the coordinator can launch a worker there. Files can be sent
+without accompanying text. Removing a chip only removes it from the draft;
+local copies remain available on disk. Unsent attachment selections are not
+restored when the app restarts.
+
 For example: “Ask two agents to independently explain this repository's
 architecture, then compare their answers.” Include the repository path.
 
