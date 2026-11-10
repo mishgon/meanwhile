@@ -73,3 +73,12 @@ User selected the preview generated from the single-edge tile: a single fine
 outer highlight, predominantly top/left, plus a soft lower shadow. No inset rim.
 `macos-icon-dark.png` is now this version. Generated with the built-in image tool;
 MW silhouette and placement were requested unchanged.
+
+## Slightly narrower white mark
+
+Updated the dark application icon with the built-in image tool using the
+selected outer-bevel icon as reference. Requested only a horizontal compression
+of the pearl-white MW emblem to 93% of its previous width, centered, retaining
+its height, vertical placement, sculpted material, separating channels, and
+tile geometry and lighting. Visually checked the result before packaging.
+The white-background variant is unchanged.
