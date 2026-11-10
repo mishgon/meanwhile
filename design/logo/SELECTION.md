@@ -50,3 +50,11 @@ uniform dark graphite face, with depth concentrated at the bevel. Built-in
 imagegen edit prompt:
 
 > Precise material correction ONLY to the MW infinity emblem in this icon. Preserve its exact silhouette, two pieces, separating gaps, scale, position, and ivory rounded tile. Remove the broad shiny silver/white reflection patches completely. The emblem must have an almost uniform dark cool graphite face, approximate #41434b, with very subtle tonal variation only between #35373e and #555761. Depth should be suggested mainly by a tiny softly beveled edge and a restrained contact shadow, not by inflated shiny rounded surfaces. Narrow muted graphite edge highlights, never white or bright silver. Think refined dark satin enamel with a flat broad face and a small bevel, NOT chrome, polished steel, liquid metal, glossy rubber, or a balloon. Overall dark and clearly legible on the white tile, neither pure black nor pale gray. Keep tile unchanged. Clean transparent exterior, smooth antialiased silhouette, no speckles. No text or new elements.
+
+## Dark appearance variant
+
+`macos-icon-dark.png` is generated with the built-in image tool from the current
+`macos-icon.png`. Used in the chat header for dark appearance; Dock unchanged.
+Prompt: preserve the exact tile and MW silhouette, change ivory to near-black
+satin charcoal and MW to raised pearl white, restrained bevels and reflections,
+transparent exterior, no text or dramatic chrome gradients.

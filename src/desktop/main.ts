@@ -8,6 +8,7 @@ import {
   utilityProcess,
   type UtilityProcess,
 } from 'electron';
+import { readFileSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,6 +46,15 @@ else {
   });
   void app.whenReady().then(() => {
     app.setName('Meanwhile');
+    const appearanceFile = join(app.getPath('userData'), 'appearance.json');
+    const isTheme = (value: unknown): value is 'system' | 'light' | 'dark' =>
+      value === 'system' || value === 'light' || value === 'dark';
+    try {
+      const value: unknown = JSON.parse(readFileSync(appearanceFile, 'utf8'));
+      if (isTheme(value)) nativeTheme.themeSource = value;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error(error);
+    }
     if (process.platform === 'darwin') {
       systemPreferences.setUserDefault('ApplePressAndHoldEnabled', 'boolean', false);
     }
@@ -110,6 +120,15 @@ else {
       if (!command || typeof command !== 'object') return;
       const value = command as { type?: unknown; text?: unknown; url?: unknown; value?: unknown };
       if (value.type === 'ready') return state;
+      if (value.type === 'get-theme') return nativeTheme.themeSource;
+      if (value.type === 'theme') {
+        if (!isTheme(value.value)) throw new Error('Invalid appearance.');
+        mkdirSync(app.getPath('userData'), { recursive: true });
+        writeFileSync(`${appearanceFile}.tmp`, JSON.stringify(value.value));
+        renameSync(`${appearanceFile}.tmp`, appearanceFile);
+        nativeTheme.themeSource = value.value;
+        return;
+      }
       if (value.type === 'send' && typeof value.text === 'string' && value.text.trim()) {
         if (value.text.length > 100_000) {
           throw new Error('Message is too long. Split it into messages under 100,000 characters.');
