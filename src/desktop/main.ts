@@ -15,6 +15,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ipcMain } from 'electron';
 import { AttachmentStore } from './attachments.js';
+import { trackWindowHeader } from './window-header.js';
 
 const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.meanwhile');
 const attachments = new AttachmentStore(join(agentDir, 'attachments'));
@@ -95,7 +96,7 @@ else {
       minHeight: 400,
       title: '',
       titleBarStyle: 'hidden',
-      trafficLightPosition: { x: 16, y: 17 },
+      trafficLightPosition: { x: 16, y: 18 },
       backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff',
       show: false,
       webPreferences: {
@@ -105,6 +106,7 @@ else {
         nodeIntegration: false,
       },
     });
+    const updateHeaderHeight = trackWindowHeader(window);
     nativeTheme.on('updated', () => {
       window?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff');
     });
@@ -123,7 +125,11 @@ else {
         return;
       }
       if (!command || typeof command !== 'object') return;
-      const value = command as { type?: unknown; text?: unknown; url?: unknown; value?: unknown; attachments?: unknown };
+      const value = command as { type?: unknown; text?: unknown; url?: unknown; value?: unknown; attachments?: unknown; height?: unknown };
+      if (value.type === 'header-height') {
+        updateHeaderHeight(value.height);
+        return;
+      }
       if (value.type === 'attach') {
         const result = await dialog.showOpenDialog(window, { properties: ['openFile', 'multiSelections'] });
         return result.canceled ? [] : attachments.import(result.filePaths);
