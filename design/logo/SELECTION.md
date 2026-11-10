@@ -27,3 +27,11 @@ The Dock refinement strengthens the tile's bevel and lower shadow so its depth
 survives downscaling. Built-in imagegen edit prompt:
 
 > Edit this macOS application icon, preserving the exact black MW/infinity logo silhouette, position, size, and proportions. Make the ivory white rounded square tile convincingly subtly THREE DIMENSIONAL at small Mac Dock sizes, instead of flat: visible sculpted rounded bevel, softly convex porcelain surface, clear narrow luminous top/left rim, slightly darker cool-gray lower/right bevel and short soft contact shadow. Front-on orthographic view, no tilt or perspective, centered square icon, transparent outside, clean smooth antialiased rounded corners without speckles. The black logo should stay sharp and nearly flat black, perhaps with extremely delicate debossed edge, not metallic or shiny. Premium minimal native macOS icon, stronger tonal separation on perimeter so depth is visible at 64px. No text, no new symbols, no extra frame, no changes to the logo geometry. Output a production square icon asset.
+
+## Sculpted emblem
+
+The current `macos-icon.png` adds relief to the emblem itself. Edited with the
+built-in imagegen tool from the previous tile; original logo sources remain
+unchanged. Prompt:
+
+> Edit this macOS application icon. Preserve the exact MW infinity emblem silhouette, both separate black curved pieces, their clear narrow gaps, position, size, and the white rounded-square raised tile. Change ONLY the material and relief of the flat black emblem: make it a slightly raised sculpted black graphite metal emblem with gently bevelled edges, restrained silver-gray highlights along upper edges and subtle contact shadows, so the emblem itself visibly has depth like a premium macOS app icon at Dock size. Keep its broad faces dark black, not chrome white. Front-on orthographic view, no perspective rotation, no extra borders or decoration or text. Preserve the tile shape and genuine transparent background outside the tile. Clean antialiased transparent edges.
