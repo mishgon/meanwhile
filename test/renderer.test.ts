@@ -85,6 +85,7 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   state(false);
   assert.equal(thinking.hidden, true);
   assert.equal(action.disabled, true);
+  assert.equal(action.hidden, true);
   assert.equal(action.getAttribute('aria-label'), 'Send message');
   state(true);
   assert.equal(thinking.hidden, false);
@@ -94,6 +95,7 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   assert.equal(action.disabled, false);
   assert.equal(action.getAttribute('aria-label'), 'Stop reply');
   assert.equal(action.dataset.action, 'stop');
+  assert.equal(action.hidden, false);
   assert.equal(window.document.getElementById('stop-icon')!.hasAttribute('hidden'), false);
   assert.equal(window.document.getElementById('send-icon')!.hasAttribute('hidden'), true);
   action.click();
@@ -104,6 +106,7 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
   assert.equal(action.getAttribute('aria-label'), 'Send message');
   assert.equal(action.type, 'submit');
+  assert.equal(action.hidden, false);
   assert.equal(action.disabled, false);
   action.click();
   assert.deepEqual(sent, ['Next task']);
@@ -124,12 +127,14 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   state(false);
   assert.equal(thinking.hidden, true);
   assert.equal(action.disabled, true);
+  assert.equal(action.hidden, true);
   assert.equal(action.getAttribute('aria-label'), 'Send message');
 
   state(true);
   receive({ type: 'error', error: 'Connection lost' });
   assert.equal(thinking.hidden, true);
   assert.equal(action.disabled, true);
+  assert.equal(action.hidden, true);
   assert.equal(action.getAttribute('aria-label'), 'Send message');
   receive({ type: 'draft' });
   assert.equal(thinking.hidden, true);
@@ -177,7 +182,7 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   window.document.getElementById('settings-toggle')!.click();
   assert.equal(window.document.getElementById('settings')!.hidden, false);
   assert.equal(scroll.hidden, true);
-  assert.equal(window.document.getElementById('header-title')!.textContent, 'Settings');
+  assert.equal(window.document.getElementById('settings-title')!.textContent, 'Settings');
   assert.equal(window.document.getElementById('footer')!.hidden, true);
   receive({ type: 'state', ready: true, busy: false, messages: [], pending: [], preferences: {
     models: [{ provider: 'test', id: 'one', name: 'First' }], provider: 'test', model: 'one',
@@ -192,7 +197,7 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   window.document.getElementById('settings-close')!.click();
   assert.equal(window.document.getElementById('settings')!.hidden, true);
   assert.equal(scroll.hidden, false);
-  assert.equal(window.document.getElementById('header-title')!.textContent, 'Meanwhile');
+
 
 });
 

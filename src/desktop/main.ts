@@ -91,6 +91,8 @@ else {
       minWidth: 460,
       minHeight: 400,
       title: '',
+      titleBarStyle: 'hidden',
+      trafficLightPosition: { x: 16, y: 18 },
       backgroundColor: nativeTheme.shouldUseDarkColors ? '#111111' : '#ffffff',
       show: false,
       webPreferences: {

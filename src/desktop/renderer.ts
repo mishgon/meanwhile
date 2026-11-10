@@ -63,6 +63,7 @@ function updateSend() {
   const hasText = !!input.value.trim();
   const stopping = ready && busy && !hasText;
   send.disabled = !ready || preferencesSaving || (!hasText && !busy);
+  send.hidden = !hasText && !stopping;
   send.dataset.action = stopping ? 'stop' : hasText ? 'send' : 'idle';
   send.setAttribute('aria-label', stopping ? 'Stop reply' : 'Send message');
   element('send-icon').toggleAttribute('hidden', stopping);
@@ -284,11 +285,9 @@ function showSettings(open: boolean) {
   settings.hidden = !open;
   scroll.hidden = open;
   element('footer').hidden = open;
-  element('header-icon').hidden = open;
   element('search-toggle').hidden = open;
   element('settings-toggle').hidden = open;
   element('settings-close').hidden = !open;
-  element('header-title').textContent = open ? 'Settings' : 'Meanwhile';
   if (!open) scroll.scrollTop = chatScrollTop;
   element(open ? 'settings-close' : 'settings-toggle').focus();
 }

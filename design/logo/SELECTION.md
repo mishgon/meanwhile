@@ -59,3 +59,10 @@ imagegen edit prompt:
 Prompt: preserve the exact tile and MW silhouette, change ivory to near-black
 satin charcoal and MW to raised pearl white, restrained bevels and reflections,
 transparent exterior, no text or dramatic chrome gradients.
+
+## Single-edge dark tile
+
+Updated `macos-icon-dark.png` through the built-in image tool. Prompt: remove
+the inset perimeter rim, retain one continuous rounded tile silhouette and
+subtle broad edge shading, preserve sculpted white MW geometry and placement.
+The chat header no longer displays either icon; both source variants are kept.
