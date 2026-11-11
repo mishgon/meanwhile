@@ -91,3 +91,12 @@ rounded-square graphite tile remains; the white MW mark was requested another
 flowing pieces, satin material, bevels and gaps. Generated with the built-in
 image tool from the previous selected dark icon. This exact preview now replaces
 `macos-icon-dark.png`; the circular experiments were not selected.
+
+## Softer shadow and centered mark
+
+User selected the cleanup preview for installation. The built-in image tool
+was asked to remove the heavy black lower lip and corner protrusions, soften
+the tile and emblem shadows, and move the mark slightly down and right to
+center it on the tile face. The selected narrow two-piece silhouette, size,
+pearl-white material and rounded-square graphite tile were requested preserved.
+`macos-icon-dark.png` is the exact preview shown to the user.
