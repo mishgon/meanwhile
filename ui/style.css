@@ -1,8 +1,8 @@
 /* Neutral surfaces with theme-specific contrast for text and controls. */
 @font-face {
-  font-family: Onest;
-  src: url("fonts/Onest-Variable.ttf") format("truetype");
-  font-weight: 100 900;
+  font-family: "Nunito Sans";
+  src: url("fonts/NunitoSans-Variable.ttf") format("truetype");
+  font-weight: 200 1000;
   font-style: normal;
   font-display: swap;
 }
@@ -40,7 +40,7 @@ body {
   overflow: hidden;
   background: var(--bg);
   color: var(--fg);
-  font: 15px/1.45 Onest, sans-serif;
+  font: 15px/1.45 "Nunito Sans", sans-serif;
 }
 #chat-header {
   display: flex;
