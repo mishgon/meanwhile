@@ -100,3 +100,22 @@ the tile and emblem shadows, and move the mark slightly down and right to
 center it on the tile face. The selected narrow two-piece silhouette, size,
 pearl-white material and rounded-square graphite tile were requested preserved.
 `macos-icon-dark.png` is the exact preview shown to the user.
+
+## White tile with the selected narrow mark
+
+The application now packages `macos-icon.png`: a white tile with a dark satin
+graphite mark. The older white asset had a wider mark, so the built-in image tool
+used the current dark icon as its edit target instead. The dark asset is retained.
+
+Prompt: change only the palette, preserving the narrow MW silhouette, height,
+placement, two opposing asymmetric pieces, pointed tips, separating channels and
+rounded-square tile. Use a white ceramic tile and dark graphite satin enamel,
+restrained reflections and a small bevel. Avoid chrome, inflated ribbons, double
+borders and heavy external shadows. Clean the exterior to transparent with a
+smooth antialiased contour, without changing the logo or tile.
+
+The generator left speckles in transparent output. With the user's explicit
+approval, the final clean magenta-background render was chroma-keyed using
+Pillow. Only background and antialiased edge pixels were processed; opaque
+tile and mark pixels were preserved. The result was checked on white and dark
+backgrounds at 256, 128 and 64 pixels.
