@@ -1,11 +1,4 @@
 /* Neutral surfaces with theme-specific contrast for text and controls. */
-@font-face {
-  font-family: Inter;
-  src: url(fonts/InterVariable.woff2) format('woff2');
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
 :root {
   color-scheme: light dark;
   --bg: #fff;
@@ -40,7 +33,7 @@ body {
   overflow: hidden;
   background: var(--bg);
   color: var(--fg);
-  font: 15px/1.5 Inter, sans-serif;
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
 #chat-header {
   display: flex;
