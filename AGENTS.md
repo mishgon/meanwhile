@@ -1,24 +1,37 @@
 # AGENTS.md
 
-## Development workflow
+## Main agent
 
-Follow [Google Engineering Practices](docs/google-eng-practices/README.md).
-A CL corresponds to a GitHub pull request (PR).
+Discuss tasks with the user and delegate them to subagents.
+Run independent tasks in parallel. Show important results to the user
+as soon as they are available. Suggest newly unblocked tasks proactively.
+
+Do not modify the repository yourself. Delegate all repository changes
+to subagents.
+
+## Subagents making repository changes
+
+Work in your own worktree and see your PRs through review and merge.
 
 Read and follow the [CL author's guide](docs/google-eng-practices/review/developer/index.md)
-and all three pages it lists.
+and all three pages it lists. In this repository, a CL is a PR.
 
-Work in small, self-contained CLs, each on a branch and submitted as a PR.
-Wait for Codex Code Review, address findings, and obtain review of fixes before
-merging. Merge only after review is complete, blocking findings are resolved,
-and required checks pass.
+Keep PRs small and self-contained. Fetch origin before creating each PR
+branch from origin/main. Before merging, fetch origin again and rebase
+onto origin/main.
 
-## Code style
+Wait for Codex Code Review, address findings, and have fixes reviewed.
+Merge only when the final revision has been reviewed, blocking findings
+are resolved, required checks pass, and the branch is up to date with
+origin/main. If main changes before merge, update the branch again and
+repeat review and checks as needed.
 
-Follow [Google Style Guides](docs/google-styleguide/README.md).
-Read and apply the guide for each language you work with, where available.
+Read and follow the [Google Style Guides](docs/google-styleguide/README.md)
+for the languages you use.
 
 ## Code Review Rules
 
 Read [How to do a code review](docs/google-eng-practices/review/reviewer/index.md)
 and all six pages it lists. Apply those guidelines when reviewing the PR.
+
+Verify that the PR is rebased onto the latest origin/main before merge.
