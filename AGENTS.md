@@ -20,10 +20,11 @@ Keep PRs small and self-contained. Fetch origin before creating each PR
 branch from origin/main. Before merging, fetch origin again and rebase
 onto origin/main.
 
-After every push to a PR, wait for Codex Code Review of the latest commit.
-If it does not start automatically, post `@codex review` in a PR comment.
-Address all findings and repeat until the latest review reports no findings
-and no earlier findings remain unresolved.
+After every push to a PR, wait for automatic Codex Code Review of the
+latest commit. Address all findings and repeat until the latest review
+reports no findings and no earlier findings remain unresolved.
+If automatic review fails to start or complete, report the problem and
+do not merge.
 
 Merge only after this review cycle is complete, required checks pass, and
 the branch is up to date with origin/main. If main changes before merge,
