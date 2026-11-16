@@ -20,11 +20,14 @@ Keep PRs small and self-contained. Fetch origin before creating each PR
 branch from origin/main. Before merging, fetch origin again and rebase
 onto origin/main.
 
-Wait for Codex Code Review, address findings, and have fixes reviewed.
-Merge only when the final revision has been reviewed, blocking findings
-are resolved, required checks pass, and the branch is up to date with
-origin/main. If main changes before merge, update the branch again and
-repeat review and checks as needed.
+After every push to a PR, wait for Codex Code Review of the latest commit.
+If it does not start automatically, request it. Address all findings and
+repeat until the latest review reports no findings and no earlier findings
+remain unresolved.
+
+Merge only after this review cycle is complete, required checks pass, and
+the branch is up to date with origin/main. If main changes before merge,
+update the branch again and repeat review and checks as needed.
 
 Read and follow the [Google Style Guides](docs/google-styleguide/README.md)
 for the languages you use.
