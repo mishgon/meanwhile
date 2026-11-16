@@ -14,7 +14,7 @@ for (const size of [16, 32, 128, 256, 512]) {
         '-z',
         String(pixels),
         String(pixels),
-        'design/logo/macos-icon-dark.png',
+        'design/logo/macos-icon.png',
         '--out',
         `dist/Meanwhile.iconset/icon_${size}x${size}${scale === 2 ? '@2x' : ''}.png`,
       ],
