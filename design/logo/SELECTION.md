@@ -119,3 +119,21 @@ approval, the final clean magenta-background render was chroma-keyed using
 Pillow. Only background and antialiased edge pixels were processed; opaque
 tile and mark pixels were preserved. The result was checked on white and dark
 backgrounds at 256, 128 and 64 pixels.
+
+## Larger graphite mark with shallow relief
+
+The white application icon now gives the narrow MW mark more presence and a
+fine light-catching bevel. Its diagonal two-ribbon silhouette, pointed tips,
+and aspect ratio are preserved. The tile has restrained white shading and a
+thin lower edge; the mark remains matte graphite rather than chrome.
+
+Edited with the built-in image tool from the preceding white asset. Prompt:
+keep the exact narrow emblem and uniformly enlarge it about 12%; optically
+center it; add narrow machined highlights, shallow darker side faces, and a
+small contact shadow; refine the white tile with a fine single bevel. Avoid
+inflation, bright reflection patches, heavy extrusion, and double borders.
+
+With the user's authorization, exterior generation artifacts were removed by
+clipping alpha to the observed rounded tile boundary, without repainting the
+interior. The result was inspected at 256, 128, and 64 pixels on white and dark
+backgrounds. The packaging source remains `macos-icon.png`.
