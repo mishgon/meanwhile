@@ -1,8 +1,8 @@
 /* Neutral surfaces with theme-specific contrast for text and controls. */
 @font-face {
-  font-family: "Nunito Sans";
-  src: url("fonts/NunitoSans-Variable.ttf") format("truetype");
-  font-weight: 200 1000;
+  font-family: Inter;
+  src: url(fonts/InterVariable.woff2) format('woff2');
+  font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
@@ -40,7 +40,7 @@ body {
   overflow: hidden;
   background: var(--bg);
   color: var(--fg);
-  font: 15px/1.45 "Nunito Sans", sans-serif;
+  font: 15px/1.5 Inter, sans-serif;
 }
 #chat-header {
   display: flex;
@@ -109,9 +109,9 @@ body {
 }
 .message.user,
 .message.assistant {
-  padding: 10px 14px;
-  font-size: 16px;
-  line-height: 1.55;
+  padding: 12px 16px;
+  font-size: 15px;
+  line-height: 1.5;
   border-radius: var(--card-radius);
   margin-bottom: 4px;
   background: var(--surface);
@@ -136,7 +136,7 @@ body {
   border-bottom-right-radius: 4px;
 }
 .message p {
-  margin: 0 0 12px;
+  margin: 0 0 8px;
 }
 .message p:first-child {
   margin-top: 0;
@@ -147,7 +147,7 @@ body {
 .message ul,
 .message ol {
   padding-left: 24px;
-  margin: 12px 0;
+  margin: 8px 0;
 }
 .message li + li {
   margin-top: 4px;
@@ -238,8 +238,8 @@ textarea {
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 16px;
-  line-height: 1.55;
+  font-size: 15px;
+  line-height: 1.5;
   padding: 6px 0;
 }
 textarea::placeholder {
