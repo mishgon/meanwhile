@@ -21,9 +21,9 @@ branch from origin/main. Before merging, fetch origin again and rebase
 onto origin/main.
 
 After every push to a PR, wait for Codex Code Review of the latest commit.
-If it does not start automatically, request it. Address all findings and
-repeat until the latest review reports no findings and no earlier findings
-remain unresolved.
+If it does not start automatically, post `@codex review` in a PR comment.
+Address all findings and repeat until the latest review reports no findings
+and no earlier findings remain unresolved.
 
 Merge only after this review cycle is complete, required checks pass, and
 the branch is up to date with origin/main. If main changes before merge,
