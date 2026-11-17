@@ -63,3 +63,31 @@ test('initial account check does not expose a sign-in action', async () => {
   assert.equal(document.querySelector('#login h1, #login img'), null);
   dom.window.close();
 });
+
+test('opening sign-in can be cancelled before the browser is ready', async () => {
+  const dom = new JSDOM(readFileSync('ui/index.html', 'utf8'));
+  const { document } = dom.window;
+  let opened!: (id: string) => void;
+  const cancelled: string[] = [];
+  setupLogin(document, {
+    status: async () => 'signed-out',
+    start: () => new Promise(resolve => { opened = resolve; }),
+    wait: async () => {},
+    cancel: async id => { cancelled.push(id); },
+  });
+  await Promise.resolve();
+  const start = document.getElementById('login-start') as HTMLButtonElement;
+  const cancel = document.getElementById('login-cancel') as HTMLButtonElement;
+  start.focus();
+  start.click();
+  assert.equal(cancel.hidden, false);
+  assert.equal(document.activeElement, cancel);
+  cancel.click();
+  assert.equal(document.activeElement, start);
+  opened('late-login');
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(cancelled, ['late-login']);
+  assert.equal(document.body.dataset.login, 'required');
+  dom.window.close();
+});
