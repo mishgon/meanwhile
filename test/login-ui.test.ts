@@ -59,5 +59,7 @@ test('initial account check does not expose a sign-in action', async () => {
   assert.equal(document.body.dataset.login, 'required');
   assert.equal(start.hidden, false);
   assert.equal(start.disabled, false);
+  assert.equal(document.getElementById('login-status')!.textContent, '');
+  assert.equal(document.querySelector('#login h1, #login img'), null);
   dom.window.close();
 });

@@ -15,7 +15,7 @@ export function setupLogin(document: Document, client: LoginClient): void {
   const showError = (message: string) => {
     error.textContent = message;
     error.hidden = false;
-    status.textContent = 'Sign in to get started.';
+    status.textContent = '';
     start.disabled = false;
     start.hidden = false;
     cancel.hidden = true;
@@ -28,7 +28,7 @@ export function setupLogin(document: Document, client: LoginClient): void {
     if (result === 'signed-in') ready();
     else {
       document.body.dataset.login = 'required';
-      status.textContent = 'Sign in to get started.';
+      status.textContent = '';
       start.disabled = false;
       start.hidden = false;
     }

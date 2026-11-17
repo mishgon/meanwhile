@@ -432,28 +432,43 @@ body:not([data-login="ready"]) #scroll,
 body:not([data-login="ready"]) #settings,
 body:not([data-login="ready"]) #footer,
 body[data-login="ready"] #login {
-  display: none;
-}
-#login {
   grid-row: 3;
   align-self: center;
   justify-self: center;
-  width: min(100% - 48px, 380px);
+  width: min(100% - 48px, 260px);
   text-align: center;
 }
-.login-logo { width: 64px; height: 64px; display: block; margin: 0 auto 18px; }
-#login h1 { font-size: 24px; font-weight: 600; line-height: 1.25; margin: 0 0 8px; }
-#login p { color: var(--muted); margin: 0; }
-.login-action { min-height: 43px; margin-top: 24px; }
-#login-error { color: var(--error) !important; margin-top: 16px !important; }
+.login-action {
+  position: relative;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+}
 #login button {
-  border: 0;
-  border-radius: 9px;
+  width: 100%;
+  min-height: 44px;
   padding: 10px 18px;
-  background: var(--fg);
-  color: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: var(--composer-shadow);
   font: inherit;
+  font-weight: 500;
   cursor: pointer;
 }
-#login button:disabled { opacity: .5; cursor: default; }
-#login button[hidden] { display: none; }
+#login button:hover { background: var(--bubble); }
+#login button:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 3px;
+}
+#login-status, #login-error {
+  position: absolute;
+  top: calc(100% + 12px);
+  width: 100%;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+#login-error { color: var(--error); }
+body[data-login="checking"] #login-status { position: static; }
