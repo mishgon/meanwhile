@@ -91,9 +91,14 @@ function update(state: Update) {
   seen = true;
   if (state.type === 'draft') {
     const follow = searchBar.hidden && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
+    const hadText = !!draft.textContent;
+    const wasThinking = !thinking.hidden;
+    const hadNestedMessages = !!draft.querySelector('.message');
     markdown(draft, state.draft?.text ?? '');
     thinking.hidden = !busy || !!state.draft?.text;
-    groupMessages();
+    // Nested messages can come from Markdown HTML and also affect grouping.
+    if (hadText !== !!draft.textContent || wasThinking !== !thinking.hidden ||
+        hadNestedMessages || draft.querySelector('.message')) groupMessages();
     refreshSearch();
     if (follow) scroll.scrollTop = scroll.scrollHeight;
     return;
