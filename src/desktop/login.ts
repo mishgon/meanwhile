@@ -12,10 +12,10 @@ export function setupLogin(document: Document, client: LoginClient): void {
   const error = document.getElementById('login-error')!;
   let generation = 0;
   let loginId: string | undefined;
-  const showError = (reason: unknown) => {
-    error.textContent = reason instanceof Error ? reason.message : String(reason);
+  const showError = (message: string) => {
+    error.textContent = message;
     error.hidden = false;
-    status.textContent = 'Sign in to connect Codex to Meanwhile.';
+    status.textContent = 'Sign in to get started.';
     start.disabled = false;
     start.hidden = false;
     cancel.hidden = true;
@@ -28,17 +28,18 @@ export function setupLogin(document: Document, client: LoginClient): void {
     if (result === 'signed-in') ready();
     else {
       document.body.dataset.login = 'required';
-      status.textContent = 'Sign in to connect Codex to Meanwhile.';
+      status.textContent = 'Sign in to get started.';
       start.disabled = false;
+      start.hidden = false;
     }
-  }).catch(reason => {
+  }).catch(() => {
     document.body.dataset.login = 'required';
-    showError(reason);
+    showError('Could not check sign-in. Please try signing in.');
   });
   start.addEventListener('click', () => {
     const attempt = ++generation;
     error.hidden = true;
-    start.disabled = true;
+    start.hidden = true;
     status.textContent = 'Opening the sign-in page…';
     void (async () => {
       try {
@@ -50,8 +51,8 @@ export function setupLogin(document: Document, client: LoginClient): void {
         status.textContent = 'Complete sign-in in your browser.';
         await client.wait(id);
         if (attempt === generation) ready();
-      } catch (reason) {
-        if (attempt === generation) showError(reason);
+      } catch {
+        if (attempt === generation) showError('Sign-in failed. Please try again.');
       }
     })();
   });
@@ -65,7 +66,7 @@ export function setupLogin(document: Document, client: LoginClient): void {
     status.textContent = 'Sign-in cancelled.';
     if (id) {
       const cancelled = generation;
-      void client.cancel(id).catch(reason => { if (cancelled === generation) showError(reason); });
+      void client.cancel(id).catch(() => { if (cancelled === generation) showError('Could not cancel sign-in. Please try again.'); });
     }
   });
 }

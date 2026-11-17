@@ -441,9 +441,11 @@ body[data-login="ready"] #login {
   width: min(100% - 48px, 380px);
   text-align: center;
 }
-#login h1 { font-size: 24px; margin: 0 0 12px; }
-#login p { color: var(--muted); }
-#login-error { color: var(--error) !important; overflow-wrap: anywhere; }
+.login-logo { width: 64px; height: 64px; display: block; margin: 0 auto 18px; }
+#login h1 { font-size: 24px; font-weight: 600; line-height: 1.25; margin: 0 0 8px; }
+#login p { color: var(--muted); margin: 0; }
+.login-action { min-height: 43px; margin-top: 24px; }
+#login-error { color: var(--error) !important; margin-top: 16px !important; }
 #login button {
   border: 0;
   border-radius: 9px;
