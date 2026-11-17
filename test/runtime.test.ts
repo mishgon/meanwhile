@@ -40,6 +40,12 @@ test('desktop SDK respects saved provider, model and reasoning settings', async 
   await writeFile(join(dir, 'settings.json'), JSON.stringify({
     defaultProvider: 'openai', defaultModel: 'gpt-6.1-sol', defaultThinkingLevel: 'low',
   }));
+  const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = join(dir, 'pi');
+  t.after(() => {
+    if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+  });
   const previousKey = process.env.OPENAI_API_KEY;
   process.env.OPENAI_API_KEY = 'test-only';
   t.after(() => {
@@ -65,4 +71,83 @@ test('coordinator readiness requires a model with configured auth', async () => 
   const configured = { model: { provider: 'test' }, modelRuntime: { hasConfiguredAuth: () => true } } as unknown as
     Parameters<typeof coordinatorReady>[0];
   assert.equal(coordinatorReady(configured), true);
+});
+
+test('fresh desktop history stays in the app profile and resumes on restart', async t => {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { dirname, join } = await import('node:path');
+  const { openChat } = await import('../src/runtime.js');
+  const { close } = await import('./pi-fixture.js');
+  const root = await mkdtemp(join(tmpdir(), 'meanwhile-sessions-'));
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = join(root, 'pi');
+  t.after(async () => {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+    await rm(root, { recursive: true, force: true });
+  });
+  const agentDir = join(root, 'meanwhile');
+  const first = await openChat(agentDir);
+  const file = first.session.sessionManager.getSessionFile()!;
+  assert.equal(dirname(file), join(agentDir, 'sessions', 'desktop'));
+  first.session.sessionManager.appendMessage({ role: 'user', content: 'Remember this', timestamp: Date.now() });
+  await close(first.session);
+  const resumed = await openChat(agentDir);
+  assert.equal(resumed.session.sessionManager.getSessionFile(), file);
+  assert.deepEqual(chatState(resumed.session).messages, [{ role: 'user', text: 'Remember this' }]);
+  await close(resumed.session);
+});
+
+test('existing desktop history continues at its SDK location across restarts', async t => {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { SessionManager } = await import('@earendil-works/pi-coding-agent');
+  const { openChat } = await import('../src/runtime.js');
+  const { close } = await import('./pi-fixture.js');
+  const root = await mkdtemp(join(tmpdir(), 'meanwhile-legacy-'));
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = join(root, 'pi');
+  t.after(async () => {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+    await rm(root, { recursive: true, force: true });
+  });
+  const agentDir = join(root, 'meanwhile');
+  const legacy = SessionManager.create(join(agentDir, 'desktop'));
+  legacy.appendMessage({ role: 'user', content: 'Existing history', timestamp: Date.now() });
+  const file = legacy.getSessionFile();
+  for (let i = 0; i < 2; i++) {
+    const { session } = await openChat(agentDir);
+    assert.equal(session.sessionManager.getSessionFile(), file);
+    assert.deepEqual(chatState(session).messages, [{ role: 'user', text: 'Existing history' }]);
+    await close(session);
+  }
+});
+
+
+test('unrelated Pi sessions in a colliding legacy directory are not imported', async t => {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { dirname, join } = await import('node:path');
+  const { SessionManager } = await import('@earendil-works/pi-coding-agent');
+  const { openChat } = await import('../src/runtime.js');
+  const { close } = await import('./pi-fixture.js');
+  const root = await mkdtemp(join(tmpdir(), 'meanwhile-unrelated-'));
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = join(root, 'pi');
+  t.after(async () => {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+    await rm(root, { recursive: true, force: true });
+  });
+  const agentDir = join(root, 'meanwhile');
+  const legacyDir = SessionManager.create(join(agentDir, 'desktop')).getSessionDir();
+  const unrelated = SessionManager.create(join(root, 'other-workspace'), legacyDir);
+  unrelated.appendMessage({ role: 'user', content: 'Unrelated', timestamp: Date.now() });
+  const { session } = await openChat(agentDir);
+  assert.equal(dirname(session.sessionManager.getSessionFile()!), join(agentDir, 'sessions', 'desktop'));
+  assert.deepEqual(chatState(session).messages, []);
+  await close(session);
 });

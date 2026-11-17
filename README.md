@@ -32,7 +32,9 @@ is not notarized for public distribution.
 
 The chat automatically resumes on launch. Its history lives under
 `~/.meanwhile/sessions/`, associated with the fixed `~/.meanwhile/desktop` directory.
-That directory is an application location, not a worker's project directory.
+Existing desktop conversations continue in their original Pi session directory (under
+`~/.pi/agent/sessions/` by default). That workspace is an application location, not a
+worker's project directory.
 `PI_CODING_AGENT_DIR` overrides the data root when launching from a shell.
 Previous terminal conversations remain on disk but are not imported into this
 new desktop conversation. The application menu opens the settings folder.
