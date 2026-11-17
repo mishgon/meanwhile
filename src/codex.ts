@@ -1,10 +1,9 @@
 import { mkdir, mkdtemp, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { Type, type Static } from 'typebox';
 import { Assert } from 'typebox/value';
 import { Rpc, type ServerMessage } from './rpc.js';
+import { daemonUrl } from './codex-daemon.js';
 
 const QUESTION = Type.Object({
   id: Type.String(), header: Type.String(), question: Type.String(),
@@ -50,22 +49,13 @@ export class Codex {
     private readonly agentDir: string,
     private readonly onEvent: (event: CodexEvent, eventId?: string) => void,
     private readonly url?: string,
+    private readonly legacy = false,
   ) {}
 
   private connect(): Promise<Rpc> {
     if (this.closed) throw new Error('Codex connection is closed');
     return this.connection ??= (async () => {
-      let url = this.url;
-      if (!url) {
-        const exec = promisify(execFile);
-        await exec('codex', ['app-server', 'daemon', 'start'], { timeout: 15_000 });
-        const { stdout } = await exec('codex', ['app-server', 'daemon', 'version'], { timeout: 15_000 });
-        const info = JSON.parse(stdout) as { status?: string; socketPath?: string };
-        if (info.status !== 'running' || typeof info.socketPath !== 'string') {
-          throw new Error('Codex daemon is unavailable');
-        }
-        url = `ws+unix://${info.socketPath}:/`;
-      }
+      const url = this.url ?? await daemonUrl(this.agentDir, this.legacy);
       return Rpc.connect(url, (message) => {
         const handled = this.receive(message);
         return typeof handled === 'boolean' ? handled : true;

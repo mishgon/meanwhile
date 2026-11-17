@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { systemPrompt } from '../src/extension.js';
 import { close, createPi, settled } from './pi-fixture.js';
+import { createServer } from './server.js';
 
 const answer = (id: string, text: string) => ({ type: 'agentMessage', id, text, phase: 'final_answer' });
 
@@ -27,7 +28,18 @@ test('creating a worker persists its ID in the conversation', { timeout: 5000 },
   await session.prompt('Create a worker');
   const disk = SessionManager.open(session.sessionManager.getSessionFile()!);
   assert.ok(disk.getBranch().some(entry => entry.type === 'custom' &&
-    entry.customType === 'codex_session' && JSON.stringify(entry.data) === '{"session_id":"s1"}'));
+    entry.customType === 'codex_session' && JSON.stringify(entry.data) === '{"session_id":"s1","storage":"isolated"}'));
+});
+
+test('restoring routes old and isolated workers to their own servers', async t => {
+  const fixture = await createPi(t);
+  const legacy = await createServer(t);
+  const { session } = await fixture.open({ sessionIds: ['old'], isolatedIds: ['new'], legacyServer: legacy });
+  await session.bindExtensions({});
+  assert.ok(legacy.requests.some(r => r.method === 'thread/resume' && r.params?.threadId === 'old'));
+  assert.ok(fixture.server.requests.some(r => r.method === 'thread/resume' && r.params?.threadId === 'new'));
+  assert.ok(!legacy.requests.some(r => r.params?.threadId === 'new'));
+  assert.ok(!fixture.server.requests.some(r => r.params?.threadId === 'old'));
 });
 
 test('worker messages wake pi and user steering is accepted during its reply', { timeout: 5000 }, async t => {

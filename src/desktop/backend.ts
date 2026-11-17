@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { changePreference, preferences } from './preferences.js';
-import { chatMessage, chatState, openChat, type ChatMessage } from '../runtime.js';
+import { chatMessage, chatState, coordinatorSetupError, openChat, type ChatMessage } from '../runtime.js';
 
 const port = process.parentPort;
 if (!port) throw new Error('Desktop backend must run in an Electron utility process');
@@ -83,6 +83,8 @@ port.on('message', ({ data }) => {
 initializing = (async () => {
   try {
     chat = await openChat(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.meanwhile'));
+    const setupError = coordinatorSetupError(chat.session);
+    if (setupError) { send({ type: 'error', error: setupError }); return; }
     chat.session.subscribe((event) => {
       if (event.type === 'message_update') {
         draft = chatMessage(event.message);

@@ -1,5 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('meanwhile', {
+  loginStatus: () => ipcRenderer.invoke('chat', { type: 'login-status' }),
+  loginStart: () => ipcRenderer.invoke('chat', { type: 'login-start' }),
+  loginWait: (loginId) => ipcRenderer.invoke('chat', { type: 'login-wait', loginId }),
+  loginCancel: (loginId) => ipcRenderer.invoke('chat', { type: 'login-cancel', loginId }),
   getTheme: () => ipcRenderer.invoke('chat', { type: 'get-theme' }),
   setTheme: (value) => ipcRenderer.invoke('chat', { type: 'theme', value }),
   setPreference: (value) => ipcRenderer.invoke('chat', { type: 'preference', value }),
