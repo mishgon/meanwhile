@@ -51,6 +51,13 @@
     </form>
     <main id="scroll">
       <section id="messages" aria-label="Conversation"></section>
+      <section id="coordinator-connect" class="coordinator-connect" aria-label="Connect ChatGPT" hidden>
+        <p>Connect ChatGPT to continue your conversation.</p>
+        <button id="coordinator-start" type="button">Connect ChatGPT</button>
+        <button id="coordinator-cancel" type="button" hidden>Cancel</button>
+        <p id="coordinator-status" role="status"></p>
+        <p id="coordinator-error" role="alert" hidden></p>
+      </section>
       <div id="draft" class="message assistant" aria-live="off"></div>
       <div id="thinking" class="message" role="status" hidden>Thinking…</div>
       <div id="pending"></div>

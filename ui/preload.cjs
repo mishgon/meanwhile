@@ -1,5 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('meanwhile', {
+  coordinatorStart: () => ipcRenderer.invoke('chat', { type: 'coordinator-start' }),
+  coordinatorCancel: () => ipcRenderer.invoke('chat', { type: 'coordinator-cancel' }),
   loginStatus: () => ipcRenderer.invoke('chat', { type: 'login-status' }),
   loginStart: () => ipcRenderer.invoke('chat', { type: 'login-start' }),
   loginWait: (loginId) => ipcRenderer.invoke('chat', { type: 'login-wait', loginId }),

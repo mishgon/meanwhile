@@ -475,3 +475,8 @@ body[data-login="ready"] #login {
 }
 #login-error { color: var(--error); }
 body[data-login="checking"] #login-status { position: static; }
+
+.coordinator-connect { margin: 24px auto; max-width: 34rem; padding: 16px; border: 1px solid var(--surface-border); border-radius: 10px; }
+.coordinator-connect p { margin: 0 0 10px; }
+.coordinator-connect button { padding: 0; border: 0; background: transparent; color: var(--fg); font: inherit; text-decoration: underline; cursor: pointer; }
+#coordinator-error { color: var(--error); }

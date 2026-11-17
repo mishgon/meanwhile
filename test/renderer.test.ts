@@ -12,6 +12,8 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   let receive: (state: unknown) => void = () => {};
   let queuedReceive: (state: unknown) => void = () => {};
   let stops = 0;
+  let coordinatorStarts = 0;
+  let coordinatorCancels = 0;
   const preferenceChanges: unknown[] = [];
   let resizeViewport: () => void = () => {};
   let frame: FrameRequestCallback | undefined;
@@ -32,6 +34,8 @@ test('thinking follows the reply lifecycle and sending stays available during ge
     marked: { parse: (text: string) => text },
     DOMPurify: { sanitize: (html: string) => html },
     meanwhile: {
+      coordinatorStart: async () => { coordinatorStarts++; },
+      coordinatorCancel: async () => { coordinatorCancels++; },
       getTheme: async () => 'system',
       setTheme: async (value: string) => { preferenceChanges.push({ theme: value }); },
       setPreference: async (value: unknown) => { preferenceChanges.push(value); },
@@ -90,7 +94,23 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   resizeViewport();
   assert.equal(scroll.scrollTop, 100);
 
+  receive({ type: 'state', ready: false, coordinatorRequired: true,
+    messages: [{ role: 'user', text: 'Restored history' }], pending: [], busy: false });
+  assert.equal(window.document.getElementById('messages')!.textContent, 'Restored history');
+  assert.equal(window.document.getElementById('coordinator-connect')!.hidden, false);
+  (window.document.getElementById('coordinator-start') as HTMLButtonElement).click();
+  assert.equal(coordinatorStarts, 1);
+  receive({ type: 'state', ready: false, coordinatorRequired: true, coordinatorConnecting: true,
+    messages: [{ role: 'user', text: 'Restored history' }], pending: [], busy: false });
+  (window.document.getElementById('coordinator-cancel') as HTMLButtonElement).click();
+  assert.equal(coordinatorCancels, 1);
+  receive({ type: 'state', ready: false, coordinatorRequired: true,
+    messages: [{ role: 'user', text: 'Restored history' }], pending: [], busy: false });
+  assert.equal(window.document.getElementById('coordinator-error')!.hidden, true);
+  assert.equal((window.document.getElementById('coordinator-start') as HTMLButtonElement).hidden, false);
+  assert.equal(input.disabled, true);
   state(false);
+  assert.equal(window.document.getElementById('coordinator-connect')!.hidden, true);
   assert.equal(thinking.hidden, true);
   assert.equal(action.disabled, true);
   assert.equal(action.hidden, true);
