@@ -1,7 +1,8 @@
+import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
-  createAgentSession, DefaultResourceLoader, SessionManager, SettingsManager,
+  createAgentSession, DefaultResourceLoader, getAgentDir, SessionManager, SettingsManager,
   type AgentSession,
 } from '@earendil-works/pi-coding-agent';
 import { meanwhileExtension, systemPrompt } from './extension.js';
@@ -44,6 +45,24 @@ export function coordinatorReady(session: AgentSession): boolean {
   return !!session.model && session.modelRuntime.hasConfiguredAuth(session.model.provider);
 }
 
+async function desktopSession(cwd: string, agentDir: string): Promise<SessionManager> {
+  const sessionDir = join(agentDir, 'sessions', 'desktop');
+  const privateSessions = await SessionManager.list(cwd, sessionDir);
+  if (privateSessions.length) return SessionManager.continueRecent(cwd, sessionDir);
+
+  // Match the SDK's default directory for this exact desktop workspace. Existing
+  // installations continue writing there; unrelated Pi workspaces are untouched.
+  const sdkAgentDir = getAgentDir();
+  const safeCwd = `--${resolve(cwd).replace(/^[/\\]/, '').replace(/[/\\:]/g, '-')}--`;
+  const legacyDir = join(sdkAgentDir, 'sessions', safeCwd);
+  if (existsSync(legacyDir)) {
+    const legacy = (await SessionManager.list(cwd, legacyDir))
+      .find(session => session.cwd && resolve(session.cwd) === resolve(cwd));
+    if (legacy) return SessionManager.open(legacy.path, legacyDir, cwd);
+  }
+  return SessionManager.continueRecent(cwd, sessionDir);
+}
+
 export async function openChat(agentDir: string) {
   const cwd = join(agentDir, 'desktop');
   await mkdir(cwd, { recursive: true });
@@ -56,7 +75,7 @@ export async function openChat(agentDir: string) {
   await resourceLoader.reload();
   const { session } = await createAgentSession({
     cwd, agentDir, settingsManager, resourceLoader,
-    sessionManager: SessionManager.continueRecent(cwd),
+    sessionManager: await desktopSession(cwd, agentDir),
     tools: ['create_codex_session', 'send_to_codex_session', 'answer_codex_questions'],
   });
   return { session, settingsManager };
