@@ -178,3 +178,93 @@ test('resume reports changed failures per stage and resets failures after recove
     await close(session);
   }
 });
+
+test('two deferred worker requests survive sign-in and are created once', { timeout: 5000 }, async t => {
+  const { WorkerAccess } = await import('../src/worker-access.js');
+  const fixture = await createPi(t);
+  let signedIn = false;
+  let required = 0;
+  const { mkdir } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const secondDir = join(fixture.cwd, 'second');
+  await mkdir(secondDir);
+  let next = 0;
+  fixture.server.responses.set('thread/start', () => ({ thread: { id: `deferred-${++next}` } }));
+  const access = new WorkerAccess(async () => signedIn ? 'signed-in' : 'signed-out', () => { required++; }, () => {});
+  const { session } = await fixture.open({ workerAccess: access, reply: (_context, call) => call === 1
+    ? [
+      { type: 'toolCall', id: 'first', name: 'create_codex_session', arguments: { cwd: fixture.cwd } },
+      { type: 'toolCall', id: 'second', name: 'create_codex_session', arguments: { cwd: secondDir } },
+    ] : [{ type: 'text', text: 'Waiting' }] });
+  await session.bindExtensions({});
+  await session.prompt('Create two workers');
+  assert.equal(required, 2);
+  assert.equal(fixture.server.requests.filter(r => r.method === 'thread/start').length, 0);
+  assert.equal(session.sessionManager.getBranch().filter(entry => entry.type === 'custom' && entry.customType === 'worker_intent').length, 2);
+  signedIn = true;
+  const done = settled(session);
+  await access.signedIn();
+  await done;
+  assert.deepEqual(fixture.server.requests.filter(r => r.method === 'thread/start').map(r => r.params?.cwd), [fixture.cwd, secondDir]);
+  const continuations = JSON.stringify(session.sessionManager.getBranch());
+  assert.match(continuations, /first/);
+  assert.match(continuations, /second/);
+  assert.ok(continuations.includes(fixture.cwd));
+  assert.ok(continuations.includes(secondDir));
+  await access.signedIn();
+  assert.equal(fixture.server.requests.filter(r => r.method === 'thread/start').length, 2);
+  const file = session.sessionManager.getSessionFile()!;
+  await close(session);
+  const resumed = await fixture.open({ file, workerAccess: access });
+  await resumed.session.bindExtensions({});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(fixture.server.requests.filter(r => r.method === 'thread/start').length, 2);
+});
+
+
+test('restart resumes a saved request when worker login already completed', { timeout: 5000 }, async t => {
+  const { WorkerAccess } = await import('../src/worker-access.js');
+  const fixture = await createPi(t);
+  let signedIn = false;
+  let requested = 0;
+  const access = new WorkerAccess(async () => signedIn ? 'signed-in' : 'signed-out', () => {
+    requested++;
+    if (signedIn) void access.signedIn();
+  }, () => {});
+  const first = await fixture.open({ workerAccess: access, reply: (_context, call) => call === 1
+    ? [{ type: 'toolCall', id: 'saved', name: 'create_codex_session', arguments: {} }]
+    : [{ type: 'text', text: 'Waiting' }] });
+  await first.session.bindExtensions({});
+  await first.session.prompt('Delegate');
+  const file = first.session.sessionManager.getSessionFile()!;
+  await close(first.session);
+  signedIn = true;
+  const resumed = await fixture.open({ file, workerAccess: access });
+  const done = settled(resumed.session);
+  await resumed.session.bindExtensions({});
+  await done;
+  assert.equal(requested, 2);
+  assert.equal(fixture.server.requests.filter(r => r.method === 'thread/start').length, 1);
+  assert.equal(fixture.server.requests.filter(r => r.method === 'thread/resume').length, 0);
+  await access.signedIn();
+  assert.equal(fixture.server.requests.filter(r => r.method === 'thread/start').length, 1);
+});
+
+test('a stalled worker account check does not block restored chat', { timeout: 5000 }, async t => {
+  const { WorkerAccess } = await import('../src/worker-access.js');
+  const fixture = await createPi(t);
+  const signedOut = new WorkerAccess(async () => 'signed-out', () => {}, () => {});
+  const first = await fixture.open({ workerAccess: signedOut, reply: (_context, call) => call === 1
+    ? [{ type: 'toolCall', id: 'saved', name: 'create_codex_session', arguments: {} }]
+    : [{ type: 'text', text: 'Waiting' }] });
+  await first.session.bindExtensions({});
+  await first.session.prompt('Delegate');
+  const file = first.session.sessionManager.getSessionFile()!;
+  await close(first.session);
+  const stalled = new WorkerAccess(() => new Promise(() => {}), () => { void stalled.status(); }, () => {});
+  const resumed = await fixture.open({ file, workerAccess: stalled });
+  await resumed.session.bindExtensions({});
+  await resumed.session.prompt('Discuss something else');
+  assert.equal(resumed.contexts.length, 1);
+  assert.equal(fixture.server.requests.filter(r => r.method === 'thread/start').length, 0);
+});

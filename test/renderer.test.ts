@@ -23,7 +23,7 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   let failSend = false;
   let pickedFiles = [{ id: 'one', name: 'отчёт.txt', path: '/attachments/one/отчёт.txt' }];
   Object.assign(window, {
-    require: () => ({ findChatMatches, revealChatMatch, setupLogin: () => {} }),
+    require: () => ({ findChatMatches, revealChatMatch, setupLogin: () => ({ show: () => {}, hide: () => {} }) }),
     CSS: { highlights: new Map() },
     Highlight: class { constructor(..._ranges: Range[]) {} },
     ResizeObserver: class {

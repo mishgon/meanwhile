@@ -5,6 +5,7 @@ import {
   createAgentSession, DefaultResourceLoader, getAgentDir, SessionManager, SettingsManager,
   type AgentSession,
 } from '@earendil-works/pi-coding-agent';
+import type { WorkerAccess } from './worker-access.js';
 import { meanwhileExtension, systemPrompt } from './extension.js';
 
 export interface ChatMessage {
@@ -63,14 +64,14 @@ async function desktopSession(cwd: string, agentDir: string): Promise<SessionMan
   return SessionManager.continueRecent(cwd, sessionDir);
 }
 
-export async function openChat(agentDir: string) {
+export async function openChat(agentDir: string, workerAccess?: WorkerAccess) {
   const cwd = join(agentDir, 'desktop');
   await mkdir(cwd, { recursive: true });
   const settingsManager = SettingsManager.create(cwd, agentDir);
   const resourceLoader = new DefaultResourceLoader({
     cwd, agentDir, settingsManager, noExtensions: true, noSkills: true,
     noPromptTemplates: true, noContextFiles: true, systemPrompt,
-    extensionFactories: [meanwhileExtension(agentDir)],
+    extensionFactories: [meanwhileExtension(agentDir, undefined, workerAccess)],
   });
   await resourceLoader.reload();
   const { session } = await createAgentSession({

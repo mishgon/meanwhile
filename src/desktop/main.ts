@@ -23,7 +23,6 @@ process.env.PATH = [
 ].join(delimiter);
 const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.meanwhile');
 const login = new CodexLogin(agentDir);
-let signedIn = false;
 let loginGeneration = 0;
 const attachments = new AttachmentStore(join(agentDir, 'attachments'));
 app.setPath('userData', join(agentDir, 'electron'));
@@ -175,12 +174,6 @@ else {
       }
       if (!command || typeof command !== 'object') return;
       const value = command as { type?: unknown; text?: unknown; url?: unknown; value?: unknown; attachments?: unknown; height?: unknown; loginId?: unknown };
-      if (value.type === 'login-status') {
-        const result = await login.status();
-        signedIn = result === 'signed-in';
-        if (signedIn) startBackend();
-        return result;
-      }
       if (value.type === 'login-start') {
         const { loginId, authUrl } = await login.start();
         try {
@@ -198,7 +191,7 @@ else {
       if (value.type === 'login-wait' && typeof value.loginId === 'string') {
         const generation = loginGeneration;
         await login.wait(value.loginId);
-        if (generation === loginGeneration) { signedIn = true; startBackend(); }
+        if (generation === loginGeneration) backend?.postMessage({ type: 'worker-signed-in' });
         return;
       }
       if (value.type === 'login-cancel' && typeof value.loginId === 'string') {
@@ -229,7 +222,6 @@ else {
         return;
       }
       if (value.type === 'send' && typeof value.text === 'string') {
-        if (!signedIn) throw new Error('Sign in to Codex first.');
         if (value.text.length > 100_000) {
           throw new Error('Message is too long. Split it into messages under 100,000 characters.');
         }
@@ -250,6 +242,7 @@ else {
         }
       }
     });
+    startBackend();
     void window.loadFile(join(here, 'index.html'));
   });
 }

@@ -1,7 +1,11 @@
+import { stat } from 'node:fs/promises';
+import { isAbsolute } from 'node:path';
 import type { ExtensionFactory } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import { Check } from 'typebox/value';
 import { Codex, type CodexEvent } from './codex.js';
+import { WorkerIntent, type IntentEntry } from './worker-intent.js';
+import type { WorkerAccess } from './worker-access.js';
 
 export const systemPrompt = `You are Meanwhile, the user's point of contact for managing their
 activities through conversations with other agents.
@@ -45,15 +49,28 @@ const RESTORE_STATE = Type.Object({
   error: Type.Union([Type.String(), Type.Null()]),
 });
 
+const WORKER_INTENT = Type.Intersect([
+  Type.Object({ id: Type.String(), state: Type.Union([
+    Type.Literal('waiting'), Type.Literal('dispatching'), Type.Literal('accepted'),
+    Type.Literal('reconsider'), Type.Literal('uncertain'),
+  ]) }),
+  Type.Union([
+    Type.Object({ kind: Type.Literal('create'), cwd: Type.Optional(Type.String()), sessionId: Type.Optional(Type.String()) }),
+    Type.Object({ kind: Type.Literal('send'), sessionId: Type.String(), message: Type.String() }),
+  ]),
+]);
+
 export function meanwhileExtension(
   agentDir: string,
   createCodex = (onEvent: (event: CodexEvent, eventId?: string) => void, legacy = false) =>
     new Codex(agentDir, onEvent, undefined, legacy),
+  workerAccess?: WorkerAccess,
 ): ExtensionFactory {
   return (pi) => {
     let codex: Codex;
     let legacyCodex: Codex;
     const sessionStores = new Map<string, Codex>();
+    let intents: WorkerIntent | undefined;
     pi.on('session_start', async (_event, ctx) => {
       let starting = true;
       const startupMessages: Parameters<typeof pi.sendMessage>[0][] = [];
@@ -73,6 +90,30 @@ export function meanwhileExtension(
         const details = entry.details as { codexEventId?: unknown } | undefined;
         return typeof details?.codexEventId === 'string' ? [details.codexEventId] : [];
       });
+      const intentEntries = entries.flatMap(entry => entry.type === 'custom' && entry.customType === 'worker_intent' && Check(WORKER_INTENT, entry.data)
+        ? [entry.data as IntentEntry] : []);
+      const deliveredIntents = entries.flatMap(entry => {
+        if (entry.type !== 'custom_message') return [];
+        const details = entry.details as { workerIntentId?: unknown } | undefined;
+        return typeof details?.workerIntentId === 'string' ? [details.workerIntentId] : [];
+      });
+      intents = new WorkerIntent(intentEntries, entry => pi.appendEntry('worker_intent', entry), async cwd => {
+        const id = await codex.create(cwd);
+        sessionStores.set(id, codex);
+        return id;
+      }, intent => {
+        let content: string;
+        if (intent.state === 'accepted' && intent.kind === 'create') {
+          content = `Worker session ${intent.sessionId} was created after sign-in for tool call ${intent.id}, cwd ${intent.cwd ?? '(new workspace)'}. Reconsider the current conversation before assigning work.`;
+        } else if (intent.state === 'reconsider' && intent.kind === 'send') {
+          content = `Worker sign-in completed. Reconsider the current conversation before sending the previously requested task to session ${intent.sessionId}: ${intent.message}`;
+        } else {
+          content = 'The worker request may have been dispatched before the connection was lost. Its outcome is uncertain; do not retry automatically. Ask the user how to proceed.';
+        }
+        deliver({ customType: 'worker_intent_result', content, display: false,
+          details: { workerIntentId: intent.id } });
+      }, deliveredIntents);
+      workerAccess?.setContinuation(async () => { await intents?.resume(); });
       const restoreErrors = new Map<string, string>();
       for (const entry of entries) {
         const state = entry.type === 'custom' && entry.customType === 'codex_restore'
@@ -94,6 +135,9 @@ export function meanwhileExtension(
         return typeof data?.session_id === 'string' ? [[data.session_id,
           data.storage === 'isolated' ? codex : legacyCodex] as const] : [];
       }));
+      for (const intent of intents.entries) {
+        if (intent.kind === 'create' && intent.state === 'accepted' && intent.sessionId) ids.set(intent.sessionId, codex);
+      }
       await Promise.all([...ids].map(async ([sessionId, store]) => {
         sessionStores.set(sessionId, store);
         let stage: 'connect' | 'history' = 'connect';
@@ -109,10 +153,11 @@ export function meanwhileExtension(
           const message = `Could not restore Codex session (${stage}): ${reason}`;
           deliver({ customType: 'codex_error', display: false,
             details: { restore: { session_id: sessionId, stage, error: reason } },
-            content: JSON.stringify({ type: 'codex_error', session_id: sessionId,
-              message }) });
+            content: JSON.stringify({ type: 'codex_error', session_id: sessionId, message }) });
         }
       }));
+      intents.recover();
+      if (intents.waiting) workerAccess?.request();
       starting = false;
       for (const [index, message] of startupMessages.entries()) {
         pi.sendMessage(message, {
@@ -131,7 +176,9 @@ Continue an existing session when following up on its work.
 The agent does not receive your conversation history. After creation,
 use send_to_codex_session to provide its task and relevant context.
 
-Returns {"session_id":"..."}.
+Returns {"session_id":"..."}. If sign-in is required, returns {"pending":true}
+without creating a session. The saved request will resume after connection and
+its result will arrive as a hidden event; do not repeat it or say work has started.
 Creating a session does not start work.
 
 Pass cwd to work in an existing project directory. Without cwd, a new
@@ -143,8 +190,25 @@ not survive disconnection; send its task before leaving.`,
       parameters: Type.Object({
         cwd: Type.Optional(Type.String({ description: 'Absolute path to an existing local directory. Omit for a fresh empty workspace.' })),
       }),
-      async execute(_id, { cwd }) {
+      async execute(id, { cwd }) {
         return runTool(async () => {
+          if (cwd !== undefined && (!isAbsolute(cwd) || !(await stat(cwd)).isDirectory())) {
+            throw new Error('cwd must be an absolute path to an existing directory');
+          }
+          if (workerAccess) {
+            let status: 'signed-in' | 'signed-out';
+            try { status = await workerAccess.status(); } catch (error) {
+              intents!.defer({ id, kind: 'create', cwd, state: 'waiting' });
+              workerAccess.request();
+              workerAccess.unavailable(error);
+              return { pending: true, message: 'Worker connection failed; the request is saved. Do not retry it.' };
+            }
+            if (status === 'signed-out') {
+              intents!.defer({ id, kind: 'create', cwd, state: 'waiting' });
+              workerAccess.request();
+              return { pending: true, message: 'Worker sign-in is required; the request is saved. Do not retry it.' };
+            }
+          }
           const session_id = await codex.create(cwd);
           sessionStores.set(session_id, codex);
           pi.appendEntry('codex_session', { session_id, storage: 'isolated' });
@@ -162,7 +226,10 @@ additional context, corrections, and ordinary conversational replies.
 Use answer_codex_questions for structured clarification requests.
 
 Returns {"error":null} when Codex accepts the message, without waiting
-for the agent to finish. Progress and replies arrive automatically as
+for the agent to finish. If sign-in is required, returns {"pending":true}
+without sending the task. The saved request will be reported after connection;
+reconsider it against the current conversation before sending, and do not
+repeat it or say work has started while it is pending. Progress and replies arrive automatically as
 codex_message events containing session_id, message, and phase.
 The phase is commentary, final_answer, or null. Failures arrive as
 codex_error events. No polling is needed.
@@ -174,10 +241,24 @@ what to do; do not blindly resend the message.`,
         message: Type.String({ description: `The task or follow-up, in English. Include the goal and context the
 agent needs, since it cannot see your conversation with the user.` }),
       }),
-      async execute(_id, { session_id, message }) {
+      async execute(id, { session_id, message }) {
         return runTool(async () => {
           const store = sessionStores.get(session_id);
           if (!store) throw new Error('Unknown session in this Meanwhile process');
+          if (workerAccess) {
+            let status: 'signed-in' | 'signed-out';
+            try { status = await workerAccess.status(); } catch (error) {
+              intents!.defer({ id, kind: 'send', sessionId: session_id, message, state: 'waiting' });
+              workerAccess.request();
+              workerAccess.unavailable(error);
+              return { pending: true, message: 'Worker connection failed; the request is saved. Do not retry it.' };
+            }
+            if (status === 'signed-out') {
+              intents!.defer({ id, kind: 'send', sessionId: session_id, message, state: 'waiting' });
+              workerAccess.request();
+              return { pending: true, message: 'Worker sign-in is required; reconsider this task after sign-in. Do not retry it.' };
+            }
+          }
           await store.send(session_id, message);
           return { error: null };
         });

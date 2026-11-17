@@ -9,7 +9,6 @@ declare global {
     meanwhile: {
       coordinatorStart(): Promise<void>;
       coordinatorCancel(): Promise<void>;
-      loginStatus(): Promise<'signed-in' | 'signed-out'>;
       loginStart(): Promise<string>;
       loginWait(loginId: string): Promise<void>;
       loginCancel(loginId: string): Promise<void>;
@@ -28,11 +27,10 @@ declare global {
   }
 }
 type Update =
-  | ({ type: 'state'; ready: boolean; coordinatorRequired?: boolean; coordinatorConnecting?: boolean; coordinatorError?: string; preferences?: Preferences; preferencesDisabled?: boolean; preferencesSaving?: boolean; preferenceError?: string } & ChatState)
+  | ({ type: 'state'; ready: boolean; workerRequired?: boolean; workerError?: string; coordinatorRequired?: boolean; coordinatorConnecting?: boolean; coordinatorError?: string; preferences?: Preferences; preferencesDisabled?: boolean; preferencesSaving?: boolean; preferenceError?: string } & ChatState)
   | { type: 'error'; error: string }
   | { type: 'draft'; draft?: ChatMessage };
-setupLogin(document, {
-  status: () => window.meanwhile.loginStatus(),
+const workerLogin = setupLogin(document, {
   start: () => window.meanwhile.loginStart(),
   wait: id => window.meanwhile.loginWait(id),
   cancel: id => window.meanwhile.loginCancel(id),
@@ -136,6 +134,9 @@ function update(state: Update) {
   const follow = searchBar.hidden && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
   const becameReady = !ready && state.ready;
   ready = state.ready;
+  if (state.workerRequired) workerLogin.show(); else workerLogin.hide();
+  element('worker-error').textContent = state.workerError ?? '';
+  element('worker-error').hidden = !state.workerError;
   coordinatorConnect.hidden = !state.coordinatorRequired;
   coordinatorStart.hidden = !!state.coordinatorConnecting;
   coordinatorCancel.hidden = !state.coordinatorConnecting;

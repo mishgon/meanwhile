@@ -8,8 +8,8 @@ agent SDK. Codex workers run independently of the window.
 ## Run
 
 Development requires Node.js 22.19+ and Codex CLI (0.169.0 or later).
-On first launch, sign in to Codex and then connect ChatGPT in the browser when
-prompted. Meanwhile keeps
+On first launch, connect ChatGPT in the browser when prompted. Sign in to Codex
+when you first delegate work. Meanwhile keeps
 coordinator model settings and credentials in `~/.meanwhile`, separate from its
 Codex worker profile in `~/.meanwhile/codex/` and your personal Codex profile.
 Existing coordinator provider settings and credentials continue to work.
