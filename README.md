@@ -38,7 +38,7 @@ The local build is not notarized for public distribution.
 For repeat builds, set `MEANWHILE_CODEX_ARCHIVE` to a previously downloaded
 official package archive. The same pinned SHA-256 is checked before use.
 
-The chat automatically resumes on launch. Its history lives under
+The chat automatically resumes on launch while saved workers reconnect in the background. Its history lives under
 `~/.meanwhile/sessions/`, associated with the fixed `~/.meanwhile/desktop` directory.
 Existing desktop conversations continue in their original Pi session directory (under
 `~/.pi/agent/sessions/` by default). That workspace is an application location, not a

@@ -50,3 +50,24 @@ test('a deferred send is reconsidered after sign-in instead of dispatched', asyn
   await pending.resume();
   assert.equal(events[0].state, 'reconsider');
 });
+
+test('shutdown leaves an in-flight create uncertain and does not dispatch the next', async () => {
+  const entries: IntentEntry[] = [];
+  const events: IntentEntry[] = [];
+  let release!: (id: string) => void;
+  let creates = 0;
+  const pending = new WorkerIntent([], entry => entries.push(entry), () => {
+    creates++;
+    return new Promise(resolve => { release = resolve; });
+  }, entry => events.push(entry));
+  pending.defer({ id: 'one', kind: 'create', state: 'waiting' });
+  pending.defer({ id: 'two', kind: 'create', state: 'waiting' });
+  const resume = pending.resume();
+  pending.stop();
+  release('worker');
+  await resume;
+  assert.equal(creates, 1);
+  assert.deepEqual(events, []);
+  assert.equal([...entries].reverse().find(entry => entry.id === 'one')?.state, 'dispatching');
+  assert.equal([...entries].reverse().find(entry => entry.id === 'two')?.state, 'waiting');
+});

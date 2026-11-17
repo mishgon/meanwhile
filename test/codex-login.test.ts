@@ -48,3 +48,16 @@ test('a successful completion requires an authenticated account and is retained 
   await server.flush();
   await assert.rejects(login.wait('login-1'), /did not establish an account/);
 });
+
+test('closing a status client interrupts a stalled initialization', { timeout: 2000 }, async t => {
+  const server = await createServer(t);
+  server.ignoredMethods.add('initialize');
+  const login = new CodexLogin('/unused', server.url);
+  const statusRequest = login.status();
+  while (!server.requests.some(request => request.method === 'initialize')) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  await login.close();
+  await assert.rejects(statusRequest);
+  assert.ok(!server.requests.some(request => request.method === 'account/read'));
+});

@@ -345,3 +345,18 @@ test('buffered transitions already covered by history do not reset the current t
   await restore(codex, 's1');
   assert.deepEqual(events, [{ type: 'codex_message', session_id: 's1', message: 'Old answer', phase: 'final_answer' }]);
 });
+
+
+test('closing during initialization prevents later worker requests', { timeout: 5000 }, async t => {
+  const server = await createServer(t);
+  server.ignoredMethods.add('initialize');
+  const codex = new Codex('/unused', () => {}, server.url);
+  const resuming = codex.resume('s1');
+  while (!server.requests.some(request => request.method === 'initialize')) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  await codex.close();
+  await assert.rejects(resuming);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(!server.requests.some(request => request.method === 'thread/resume'));
+});

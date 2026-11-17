@@ -35,15 +35,17 @@ export async function validateCodexConfig(home: string): Promise<void> {
   }
 }
 
-export async function daemonUrl(agentDir: string, legacy = false): Promise<string> {
+export async function daemonUrl(agentDir: string, legacy = false, signal?: AbortSignal): Promise<string> {
+  signal?.throwIfAborted();
   const exec = promisify(execFile);
   const executable = await codexExecutable();
   const home = codexHome(agentDir);
   const env = legacy ? process.env : { ...process.env, CODEX_HOME: home, CODEX_SQLITE_HOME: home };
   if (!legacy) await mkdir(home, { recursive: true, mode: 0o700 });
-  const options = { timeout: 15_000, env };
+  const options = { timeout: 15_000, env, signal };
   if (!legacy) {
     await validateCodexConfig(home);
+    signal?.throwIfAborted();
     const { stdout } = await exec(executable, ['app-server', '--print-startup-config'], options);
     const startup = JSON.parse(stdout) as { configRequirements?: { requirements?: { sqliteHome?: unknown } | null } };
     if (!startup.configRequirements || !Object.hasOwn(startup.configRequirements, 'requirements')) {
@@ -57,6 +59,7 @@ export async function daemonUrl(agentDir: string, legacy = false): Promise<strin
       throw new Error('Managed sqlite_home prevents an isolated Meanwhile Codex profile.');
     }
   }
+  signal?.throwIfAborted();
   await exec(executable, ['app-server', 'daemon', 'start'], options);
   const { stdout } = await exec(executable, ['app-server', 'daemon', 'version'], options);
   const info = JSON.parse(stdout) as { status?: string; socketPath?: string };

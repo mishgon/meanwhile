@@ -71,10 +71,14 @@ export function meanwhileExtension(
     let legacyCodex: Codex;
     const sessionStores = new Map<string, Codex>();
     let intents: WorkerIntent | undefined;
+    let shuttingDown = false;
+    const restoration = new Map<string, 'pending' | 'ready' | 'failed'>();
+    const waitingForRestore = new Set<string>();
     pi.on('session_start', async (_event, ctx) => {
       let starting = true;
       const startupMessages: Parameters<typeof pi.sendMessage>[0][] = [];
       const deliver = (message: Parameters<typeof pi.sendMessage>[0]) => {
+        if (shuttingDown) return;
         if (starting) startupMessages.push(message);
         else pi.sendMessage(message, { triggerTurn: true, deliverAs: 'steer' });
       };
@@ -90,6 +94,15 @@ export function meanwhileExtension(
         const details = entry.details as { codexEventId?: unknown } | undefined;
         return typeof details?.codexEventId === 'string' ? [details.codexEventId] : [];
       });
+      for (const entry of entries) {
+        if (entry.type === 'custom' && entry.customType === 'worker_restore_wait') {
+          const data = entry.data as { sessionId?: unknown };
+          if (typeof data?.sessionId === 'string') waitingForRestore.add(data.sessionId);
+        } else if (entry.type === 'custom_message') {
+          const details = entry.details as { workerRestoreId?: unknown } | undefined;
+          if (typeof details?.workerRestoreId === 'string') waitingForRestore.delete(details.workerRestoreId);
+        }
+      }
       const intentEntries = entries.flatMap(entry => entry.type === 'custom' && entry.customType === 'worker_intent' && Check(WORKER_INTENT, entry.data)
         ? [entry.data as IntentEntry] : []);
       const deliveredIntents = entries.flatMap(entry => {
@@ -138,24 +151,40 @@ export function meanwhileExtension(
       for (const intent of intents.entries) {
         if (intent.kind === 'create' && intent.state === 'accepted' && intent.sessionId) ids.set(intent.sessionId, codex);
       }
-      await Promise.all([...ids].map(async ([sessionId, store]) => {
+      for (const [sessionId, store] of ids) {
         sessionStores.set(sessionId, store);
-        let stage: 'connect' | 'history' = 'connect';
-        try {
-          await store.resume(sessionId, delivered);
-          restored(sessionId, 'connect');
-          stage = 'history';
-          await store.syncHistory(sessionId);
-          restored(sessionId, 'history');
-        } catch (error) {
-          const reason = error instanceof Error ? error.message : String(error);
-          if (restoreErrors.get(`${sessionId}:${stage}`) === reason) return;
-          const message = `Could not restore Codex session (${stage}): ${reason}`;
-          deliver({ customType: 'codex_error', display: false,
-            details: { restore: { session_id: sessionId, stage, error: reason } },
-            content: JSON.stringify({ type: 'codex_error', session_id: sessionId, message }) });
-        }
-      }));
+        restoration.set(sessionId, 'pending');
+        void (async () => {
+          let stage: 'connect' | 'history' = 'connect';
+          let failed = false;
+          try {
+            await store.resume(sessionId, delivered);
+            if (shuttingDown) return;
+            restored(sessionId, 'connect');
+            stage = 'history';
+            await store.syncHistory(sessionId);
+            if (shuttingDown) return;
+            restored(sessionId, 'history');
+          } catch (error) {
+            if (shuttingDown) return;
+            failed = stage === 'connect';
+            const reason = error instanceof Error ? error.message : String(error);
+            if (restoreErrors.get(`${sessionId}:${stage}`) !== reason) {
+              const message = `Could not restore Codex session (${stage}): ${reason}`;
+              deliver({ customType: 'codex_error', display: false,
+                details: { restore: { session_id: sessionId, stage, error: reason } },
+                content: JSON.stringify({ type: 'codex_error', session_id: sessionId, message }) });
+            }
+          }
+          restoration.set(sessionId, failed ? 'failed' : 'ready');
+          if (waitingForRestore.delete(sessionId)) {
+            deliver({ customType: 'worker_restore_ready', display: false,
+              details: { workerRestoreId: sessionId },
+              content: failed ? `Worker session ${sessionId} could not be restored. Tell the user and reconsider the request.` :
+                `Worker session ${sessionId} is restored. Reconsider the pending request using the current conversation.` });
+          }
+        })();
+      }
       intents.recover();
       if (intents.waiting) workerAccess?.request();
       starting = false;
@@ -165,7 +194,21 @@ export function meanwhileExtension(
         });
       }
     });
-    pi.on('session_shutdown', async () => { await Promise.all([codex.close(), legacyCodex.close()]); });
+    pi.on('session_shutdown', async () => {
+      shuttingDown = true;
+      intents?.stop();
+      await Promise.all([codex.close(), legacyCodex.close()]);
+    });
+    const restoring = (sessionId: string) => {
+      const state = restoration.get(sessionId);
+      if (state === 'failed') throw new Error('Could not restore this worker session.');
+      if (state !== 'pending') return false;
+      if (!waitingForRestore.has(sessionId)) {
+        pi.appendEntry('worker_restore_wait', { sessionId });
+        waitingForRestore.add(sessionId);
+      }
+      return true;
+    };
     pi.registerTool({
       name: 'create_codex_session', label: 'Create Codex session',
       description: `Create a separate conversation with a Codex agent.
@@ -245,6 +288,7 @@ agent needs, since it cannot see your conversation with the user.` }),
         return runTool(async () => {
           const store = sessionStores.get(session_id);
           if (!store) throw new Error('Unknown session in this Meanwhile process');
+          if (restoring(session_id)) return { pending: true, message: 'Worker is reconnecting; reconsider the request when it is ready.' };
           if (workerAccess) {
             let status: 'signed-in' | 'signed-out';
             try { status = await workerAccess.status(); } catch (error) {
@@ -276,7 +320,9 @@ Answer every question in that request in one call. Use the conversation
 to answer questions you can resolve; ask the user when their decision
 or missing information is needed. Write answers in English.
 
-Returns {"error":null} when the response is written to Codex; this is
+Returns {"error":null} when the response is written to Codex. If the worker
+is reconnecting, returns {"pending":true} without sending; a readiness event
+will follow, and the request should then be reconsidered. This is
 not an acknowledgement that Codex has processed it. The response
 continues the existing interaction rather than assigning a new task.
 
@@ -298,6 +344,7 @@ Do not automatically retry a failed response.`,
         return runTool(async () => {
           const store = sessionStores.get(session_id);
           if (!store) throw new Error('Unknown session in this Meanwhile process');
+          if (restoring(session_id)) return { pending: true, message: 'Worker is reconnecting; reconsider the request when it is ready.' };
           await store.answer(session_id, request_id, answers);
           return { error: null };
         });

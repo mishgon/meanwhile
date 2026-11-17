@@ -5,6 +5,7 @@ import { Rpc, type ServerMessage } from './rpc.js';
 
 export class CodexLogin {
   private connection?: Promise<Rpc>;
+  private readonly closeSignal = new AbortController();
   private active?: { id: string; promise: Promise<void>; resolve: () => void; reject: (error: Error) => void };
   private closed = false;
   private starting = false;
@@ -14,15 +15,20 @@ export class CodexLogin {
 
   private connect(): Promise<Rpc> {
     if (this.closed) throw new Error('Codex login is closed');
-    return this.connection ??= (async () => Rpc.connect(
-      this.url ?? await daemonUrl(this.agentDir),
-      message => this.receive(message),
-      error => {
+    return this.connection ??= (async () => {
+      const url = this.url ?? await daemonUrl(this.agentDir, false, this.closeSignal.signal);
+      if (this.closed) throw new Error('Codex login is closed');
+      const rpc = await Rpc.connect(url, message => this.receive(message), error => {
         this.active?.reject(error);
         this.active = undefined;
         this.connection = undefined;
-      },
-    ))().catch(error => { this.connection = undefined; throw error; });
+      }, this.closeSignal.signal);
+      if (this.closed) {
+        rpc.close();
+        throw new Error('Codex login is closed');
+      }
+      return rpc;
+    })().catch(error => { this.connection = undefined; throw error; });
   }
 
   async status(): Promise<'signed-in' | 'signed-out'> {
@@ -76,9 +82,10 @@ export class CodexLogin {
   async close(): Promise<void> {
     if (this.active) await this.cancel(this.active.id).catch(() => {});
     this.closed = true;
+    this.closeSignal.abort();
     this.active?.reject(new Error('Codex sign-in closed'));
     this.active = undefined;
-    if (this.connection) (await this.connection.catch(() => undefined))?.close();
+    if (this.connection) void this.connection.then(rpc => rpc.close(), () => {});
   }
 
   private receive(message: ServerMessage): boolean {

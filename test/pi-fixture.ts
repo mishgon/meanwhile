@@ -44,6 +44,7 @@ export async function createPi(t: TestContext) {
     cwd, server,
     async open(options: {
       workerAccess?: WorkerAccess;
+      restoreCount?: number;
       file?: string;
       legacyServer?: Awaited<ReturnType<typeof createServer>>;
       isolatedIds?: string[];
@@ -51,12 +52,26 @@ export async function createPi(t: TestContext) {
       configureCodex?: (codex: Codex) => void;
       reply?: (context: Context, call: number) => AssistantMessage['content'] | Promise<AssistantMessage['content']>;
     } = {}) {
+      const expectedRestores = options.restoreCount ?? ((options.sessionIds?.length ?? 0) + (options.isolatedIds?.length ?? 0));
+      let completedRestores = 0;
+      let resolveRestores!: () => void;
+      const restored = new Promise<void>(resolve => { resolveRestores = resolve; });
+      if (!expectedRestores) resolveRestores();
+      const doneRestore = () => { if (++completedRestores === expectedRestores) resolveRestores(); };
       const loader = new DefaultResourceLoader({
         cwd, agentDir: cwd, settingsManager, noExtensions: true, noSkills: true,
         noPromptTemplates: true, noContextFiles: true, systemPrompt,
         extensionFactories: [meanwhileExtension(cwd, (onEvent, legacy) => {
           const codex = new Codex(cwd, onEvent, legacy && options.legacyServer ? options.legacyServer.url : server.url);
           options.configureCodex?.(codex);
+          const resume = codex.resume.bind(codex);
+          const history = codex.syncHistory.bind(codex);
+          codex.resume = async (...args) => {
+            try { await resume(...args); } catch (error) { doneRestore(); throw error; }
+          };
+          codex.syncHistory = async (...args) => {
+            try { await history(...args); } finally { doneRestore(); }
+          };
           return codex;
         }, options.workerAccess)],
       });
@@ -90,7 +105,7 @@ export async function createPi(t: TestContext) {
         stream.push({ type: 'done', reason: stopReason, message });
         return stream;
       };
-      return { session, contexts, loader };
+      return { session, contexts, loader, restored };
     },
   };
 }

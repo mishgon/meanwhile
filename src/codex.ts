@@ -52,17 +52,25 @@ export class Codex {
     private readonly legacy = false,
   ) {}
 
+  private readonly closeSignal = new AbortController();
+
   private connect(): Promise<Rpc> {
     if (this.closed) throw new Error('Codex connection is closed');
     return this.connection ??= (async () => {
-      const url = this.url ?? await daemonUrl(this.agentDir, this.legacy);
-      return Rpc.connect(url, (message) => {
+      const url = this.url ?? await daemonUrl(this.agentDir, this.legacy, this.closeSignal.signal);
+      if (this.closed) throw new Error('Codex connection is closed');
+      const rpc = await Rpc.connect(url, (message) => {
         const handled = this.receive(message);
         return typeof handled === 'boolean' ? handled : true;
       }, (error) => {
         this.questions.clear();
         if (!this.closed) this.onEvent({ type: 'codex_error', message: error.message });
-      });
+      }, this.closeSignal.signal);
+      if (this.closed) {
+        rpc.close();
+        throw new Error('Codex connection is closed');
+      }
+      return rpc;
     })().catch((error) => {
       this.connection = undefined;
       throw error;
@@ -175,8 +183,9 @@ export class Codex {
 
   async close(): Promise<void> {
     this.closed = true;
+    this.closeSignal.abort();
     this.questions.clear();
-    if (this.connection) (await this.connection.catch(() => undefined))?.close();
+    if (this.connection) void this.connection.then(rpc => rpc.close(), () => {});
   }
 
   private publishItem(sessionId: string, item: unknown): boolean {
