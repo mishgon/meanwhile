@@ -20,6 +20,7 @@ let preferenceChange: Promise<void> | undefined;
 let preferenceError: string | undefined;
 let coordinatorLogin: CoordinatorLogin | undefined;
 let coordinatorAttempt: Promise<void> | undefined;
+let coordinatorAttemptId: number | undefined;
 let coordinatorError: string | undefined;
 let coordinatorCancelled = false;
 let extensionsBound = false;
@@ -57,7 +58,7 @@ function publish() {
   if (chat && !closing) send({
     type: 'state', ready, workerRequired, workerError, coordinatorRequired: !ready, coordinatorConnecting: !!coordinatorAttempt, coordinatorError, ...chatState(chat.session), draft, error,
     preferences: preferences(chat.session),
-    preferencesDisabled: !chat.session.isIdle || !!preferenceChange,
+    preferencesDisabled: !chat.session.isIdle || !!preferenceChange || !!coordinatorAttempt,
     preferencesSaving: !!preferenceChange,
     preferenceError,
   });
@@ -86,23 +87,30 @@ port.on('message', ({ data }) => {
       }
       send({ type: 'closed' });
     })().catch(fail);
-  } else if (data?.type === 'coordinator-start' && chat && !ready && !coordinatorAttempt && !closing) {
+  } else if (data?.type === 'coordinator-start' && typeof data.attempt === 'number') {
+    if (!chat || coordinatorAttempt || preferenceChange || closing || !chat.session.isIdle) {
+      if (chat && !closing) { coordinatorError = 'Wait for the current reply or settings change to finish, then try again.'; publish(); }
+      send({ type: 'coordinator-settled', attempt: data.attempt });
+      return;
+    }
     coordinatorError = undefined;
     coordinatorCancelled = false;
+    coordinatorAttemptId = data.attempt;
     coordinatorAttempt = coordinatorLogin!.start().then(async () => {
       await chat!.settingsManager.flush();
       await bindExtensions();
       ready = coordinatorReady(chat!.session);
+      error = undefined;
     }).catch(reason => {
       if (!coordinatorCancelled) coordinatorError = reason instanceof Error && reason.message.startsWith('Port 1455 is in use')
         ? 'Finish or cancel the other sign-in, then try again.'
         : 'Could not connect ChatGPT. Check your connection and access, then try again.';
-    }).finally(() => { coordinatorAttempt = undefined; publish(); });
+    }).finally(() => { coordinatorAttempt = undefined; coordinatorAttemptId = undefined; send({ type: 'coordinator-settled', attempt: data.attempt }); publish(); });
     publish();
-  } else if (data?.type === 'coordinator-open-failed') {
+  } else if (data?.type === 'coordinator-open-failed' && data.attempt === coordinatorAttemptId) {
     coordinatorCancelled = false;
     coordinatorLogin?.cancel();
-  } else if (data?.type === 'coordinator-cancel') {
+  } else if (data?.type === 'coordinator-cancel' && data.attempt === coordinatorAttemptId) {
     coordinatorCancelled = true;
     coordinatorLogin?.cancel();
   } else if (data?.type === 'worker-signed-in' && !closing) {
@@ -111,11 +119,14 @@ port.on('message', ({ data }) => {
       if (generation === workerGeneration) { workerRequired = false; workerError = undefined; publish(); }
     }).catch(fail);
   } else if (data?.type === 'preference' && chat && !closing) {
-    if (preferenceChange) return;
+    if (preferenceChange || coordinatorAttempt) return;
     preferenceError = undefined;
     const current = chat;
     preferenceChange = changePreference(current.session, data.value)
-      .then(() => current.settingsManager.flush())
+      .then(async () => {
+        await current.settingsManager.flush();
+        if (!ready && coordinatorReady(current.session)) { await bindExtensions(); ready = true; }
+      })
       .catch(reason => { preferenceError = reason instanceof Error ? reason.message : String(reason); })
       .finally(() => { preferenceChange = undefined; publish(); });
     publish();
@@ -130,7 +141,8 @@ port.on('message', ({ data }) => {
   ) {
     error = undefined;
     const current = chat;
-    void (preferenceChange ?? Promise.resolve())
+    void (coordinatorAttempt ?? Promise.resolve())
+      .then(() => preferenceChange)
       .then(() => {
         if (closing) return;
         return current.session.prompt(data.text, {
@@ -147,7 +159,7 @@ initializing = (async () => {
     chat = await openChat(agentDir, workerAccess);
     coordinatorLogin = new CoordinatorLogin(chat.session,
       () => chat!.settingsManager.getOrCreateDeviceId(),
-      url => send({ type: 'coordinator-auth-url', url }));
+      url => send({ type: 'coordinator-auth-url', url, attempt: coordinatorAttemptId }));
     chat.session.subscribe((event) => {
       if (event.type === 'message_update') {
         draft = chatMessage(event.message);
@@ -158,7 +170,7 @@ initializing = (async () => {
       } else if (event.type === 'message_end') {
         draft = undefined;
         if (event.message.role === 'assistant' && event.message.stopReason === 'error') {
-          error = event.message.errorMessage;
+          error = 'Could not get a response. Check your connection or model access, then retry or connect ChatGPT in Settings.';
         }
         // pi persists message_end after notifying subscribers.
         queueMicrotask(publish);

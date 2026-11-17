@@ -430,3 +430,13 @@ select:focus {
 .coordinator-connect p { margin: 0 0 10px; }
 .coordinator-connect button { padding: 0; border: 0; background: transparent; color: var(--fg); font: inherit; text-decoration: underline; cursor: pointer; }
 #worker-error, #login-error, #coordinator-error { color: var(--error); }
+#coordinator-reconnect {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+#coordinator-reconnect:disabled { color: var(--muted); cursor: default; }

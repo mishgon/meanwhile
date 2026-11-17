@@ -111,6 +111,16 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   assert.equal(input.disabled, true);
   state(false);
   assert.equal(window.document.getElementById('coordinator-connect')!.hidden, true);
+  input.value = 'Keep this draft';
+  (window.document.getElementById('settings-toggle') as HTMLButtonElement).click();
+  (window.document.getElementById('coordinator-reconnect') as HTMLButtonElement).click();
+  assert.equal(input.disabled, true);
+  assert.equal(input.value, 'Keep this draft');
+  assert.equal(coordinatorStarts, 2);
+  assert.equal(window.document.getElementById('settings')!.hidden, true);
+  assert.equal(window.document.getElementById('coordinator-connect')!.hidden, false);
+  input.value = '';
+  state(false);
   assert.equal(thinking.hidden, true);
   assert.equal(action.disabled, true);
   assert.equal(action.hidden, true);

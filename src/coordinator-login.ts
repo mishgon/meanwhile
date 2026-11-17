@@ -12,6 +12,8 @@ export class CoordinatorLogin {
 
   async start(): Promise<void> {
     if (this.controller) throw new Error('Sign-in is already in progress.');
+    const previous = this.session.model;
+    const preserveSelection = previous?.provider === 'openai' && this.session.modelRuntime.hasConfiguredAuth('openai');
     const controller = new AbortController();
     this.controller = controller;
     try {
@@ -27,7 +29,9 @@ export class CoordinatorLogin {
         }),
       }, { getDeviceId: this.deviceId, agentName: 'Meanwhile' });
       if (controller.signal.aborted) throw new Error('Sign-in cancelled.');
-      const models = this.session.modelRuntime.getAvailableSnapshot().filter(model => model.provider === 'openai');
+      const available = this.session.modelRuntime.getAvailableSnapshot();
+      if (preserveSelection && available.some(model => model.provider === previous.provider && model.id === previous.id)) return;
+      const models = available.filter(model => model.provider === 'openai');
       const model = models.find(model => model.id === 'gpt-6.1-sol') ?? models[0];
       if (!model) throw new Error('No ChatGPT model is available.');
       await this.session.setModel(model, { persist: true });

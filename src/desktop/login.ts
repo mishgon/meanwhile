@@ -36,8 +36,9 @@ export function setupLogin(document: Document, client: LoginClient) {
         status.textContent = 'Complete sign-in in your browser.';
         await client.wait(id);
         if (attempt === generation) status.textContent = 'Finishing sign-in…';
-      } catch {
-        if (attempt === generation) showError('Sign-in failed. Please try again.');
+      } catch (reason) {
+        if (attempt === generation) showError(String(reason).includes('Finish or cancel the other sign-in')
+          ? 'Finish or cancel the other sign-in, then try again.' : 'Sign-in failed. Please try again.');
       }
     })();
   });

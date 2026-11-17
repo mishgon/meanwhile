@@ -91,3 +91,45 @@ test('Pi callback supports cancellation, retry and an isolated OAuth credential'
   assert.equal(auth.openai.type, 'oauth');
   assert.equal(auth.openai.access, 'test-access');
 });
+
+test('reconnecting preserves an available selected model and reasoning setting', async () => {
+  const model = { provider: 'openai', id: 'chosen-model' };
+  let selected = false;
+  const session = {
+    model,
+    modelRuntime: {
+      hasConfiguredAuth: () => true,
+      login: async () => {},
+      getAvailableSnapshot: () => [model, { provider: 'openai', id: 'gpt-6.1-sol' }],
+    },
+    setModel: async () => { selected = true; },
+  } as unknown as AgentSession;
+  await new CoordinatorLogin(session, () => 'device', () => {}).start();
+  assert.equal(selected, false);
+});
+
+test('a failed reconnection leaves the previous provider and model untouched', async () => {
+  const model = { provider: 'other', id: 'chosen-model' };
+  let selected = false;
+  const session = {
+    model,
+    modelRuntime: { hasConfiguredAuth: () => true, login: async () => { throw new Error('offline'); } },
+    setModel: async () => { selected = true; },
+  } as unknown as AgentSession;
+  await assert.rejects(new CoordinatorLogin(session, () => 'device', () => {}).start());
+  assert.equal(selected, false);
+  assert.equal(session.model, model);
+});
+
+test('connecting ChatGPT switches from another provider to an available OpenAI model', async () => {
+  const model = { provider: 'other', id: 'old' };
+  const openai = { provider: 'openai', id: 'gpt-6.1-sol' };
+  let selected: unknown;
+  const session = {
+    model,
+    modelRuntime: { hasConfiguredAuth: () => true, login: async () => {}, getAvailableSnapshot: () => [model, openai] },
+    setModel: async (value: unknown) => { selected = value; },
+  } as unknown as AgentSession;
+  await new CoordinatorLogin(session, () => 'device', () => {}).start();
+  assert.equal(selected, openai);
+});
