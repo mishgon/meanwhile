@@ -34,15 +34,11 @@
         </svg>
       </button>
     </header>
-    <section id="login" aria-labelledby="login-title">
-      <div class="login-content">
-        <img class="login-logo" src="login-icon.png" alt="" />
-        <h1 id="login-title">Meanwhile</h1>
+    <section id="login" aria-label="Sign in">
+      <div class="login-action">
+        <button id="login-start" type="button" hidden>Sign in with ChatGPT</button>
+        <button id="login-cancel" type="button" hidden>Cancel</button>
         <p id="login-status" role="status">Checking sign-in…</p>
-        <div class="login-action">
-          <button id="login-start" type="button" hidden>Sign in with ChatGPT</button>
-          <button id="login-cancel" type="button" hidden>Cancel</button>
-        </div>
         <p id="login-error" role="alert" hidden></p>
       </div>
     </section>

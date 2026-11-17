@@ -12,13 +12,14 @@ export function setupLogin(document: Document, client: LoginClient): void {
   const error = document.getElementById('login-error')!;
   let generation = 0;
   let loginId: string | undefined;
-  const showError = (message: string) => {
+  const showError = (message: string, focus = false) => {
     error.textContent = message;
     error.hidden = false;
-    status.textContent = 'Sign in to get started.';
+    status.textContent = '';
     start.disabled = false;
     start.hidden = false;
     cancel.hidden = true;
+    if (focus) start.focus();
   };
   const ready = () => {
     document.body.dataset.login = 'ready';
@@ -28,7 +29,7 @@ export function setupLogin(document: Document, client: LoginClient): void {
     if (result === 'signed-in') ready();
     else {
       document.body.dataset.login = 'required';
-      status.textContent = 'Sign in to get started.';
+      status.textContent = '';
       start.disabled = false;
       start.hidden = false;
     }
@@ -40,6 +41,8 @@ export function setupLogin(document: Document, client: LoginClient): void {
     const attempt = ++generation;
     error.hidden = true;
     start.hidden = true;
+    cancel.hidden = false;
+    cancel.focus();
     status.textContent = 'Opening the sign-in page…';
     void (async () => {
       try {
@@ -52,7 +55,7 @@ export function setupLogin(document: Document, client: LoginClient): void {
         await client.wait(id);
         if (attempt === generation) ready();
       } catch {
-        if (attempt === generation) showError('Sign-in failed. Please try again.');
+        if (attempt === generation) showError('Sign-in failed. Please try again.', true);
       }
     })();
   });
@@ -64,9 +67,10 @@ export function setupLogin(document: Document, client: LoginClient): void {
     start.hidden = false;
     start.disabled = false;
     status.textContent = 'Sign-in cancelled.';
+    start.focus();
     if (id) {
       const cancelled = generation;
-      void client.cancel(id).catch(() => { if (cancelled === generation) showError('Could not cancel sign-in. Please try again.'); });
+      void client.cancel(id).catch(() => { if (cancelled === generation) showError('Could not cancel sign-in. Please try again.', true); });
     }
   });
 }
