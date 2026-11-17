@@ -40,6 +40,12 @@ export function chatState(session: AgentSession): ChatState {
   };
 }
 
+export function coordinatorSetupError(session: AgentSession): string | undefined {
+  if (!session.model || !session.modelRuntime.hasConfiguredAuth(session.model.provider)) {
+    return 'Meanwhile’s coordinator needs a separate model provider and login. See the setup instructions in the README, then reopen Meanwhile.';
+  }
+}
+
 export async function openChat(agentDir: string) {
   const cwd = join(agentDir, 'desktop');
   await mkdir(cwd, { recursive: true });

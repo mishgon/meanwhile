@@ -36,3 +36,15 @@ test('login failure and cancellation are surfaced and allow retry', async t => {
   await assert.rejects(cancelled, /cancel/i);
   assert.ok(server.requests.some(request => request.method === 'account/login/cancel'));
 });
+
+test('a successful completion requires an authenticated account and is retained until wait', async t => {
+  const server = await createServer(t);
+  server.responses.set('account/read', () => ({ account: null, requiresOpenaiAuth: true }));
+  server.responses.set('account/login/start', () => ({ type: 'chatgpt', loginId: 'login-1', authUrl: 'https://auth.openai.com/authorize' }));
+  const login = new CodexLogin('/unused', server.url);
+  t.after(() => login.close());
+  await login.start();
+  server.notify('account/login/completed', { loginId: 'login-1', success: true, error: null });
+  await server.flush();
+  await assert.rejects(login.wait('login-1'), /did not establish an account/);
+});

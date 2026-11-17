@@ -7,11 +7,20 @@ agent SDK. Codex workers run independently of the window.
 
 ## Run
 
-Development requires Node.js 22.19+ and an installed, signed-in Codex CLI
-(0.166.0 or later). The coordinator currently reuses the model settings and
-credentials from the previous prototype in `~/.meanwhile`; account setup and
-model selection inside the app are not implemented yet. Codex keeps its own
-credentials.
+Development requires Node.js 22.19+ and Codex CLI (0.169.0 or later).
+On first launch, sign in to Codex through the browser when prompted. Meanwhile
+keeps this Codex profile, including its credentials and settings, in
+`~/.meanwhile/codex/`, separately from your personal Codex profile. The
+coordinator uses its own model settings and credentials in `~/.meanwhile`.
+On a clean installation, configure the coordinator separately using Pi (this
+fallback requires Node.js):
+
+```sh
+PI_CODING_AGENT_DIR="$HOME/.meanwhile" npx @earendil-works/pi-coding-agent
+```
+
+Run `/login` in Pi, select a provider, then exit and reopen Meanwhile. Existing
+coordinator credentials continue to work.
 
 ```sh
 npm ci
@@ -77,7 +86,9 @@ On resume, Meanwhile reattaches to saved worker IDs and catches up on their
 history. Saved message IDs prevent duplicate delivery. Without new reports or
 changed restoration errors, opening the conversation does not call the model.
 A history-read failure leaves the attached worker usable and retries next time.
-A live connection failure currently requires restarting Meanwhile.
+A live connection failure currently requires restarting Meanwhile. Workers created
+before the separate profile was introduced still use their original Codex home
+and remain visible in personal Codex history; they are not moved automatically.
 
 Worker permission requests are rejected and reported; granting permissions,
 interrupting workers, SSH hosts and recovery of old conversation formats are not

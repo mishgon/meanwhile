@@ -74,6 +74,7 @@ export class CodexLogin {
   }
 
   async close(): Promise<void> {
+    if (this.active) await this.cancel(this.active.id).catch(() => {});
     this.closed = true;
     this.active?.reject(new Error('Codex sign-in closed'));
     this.active = undefined;

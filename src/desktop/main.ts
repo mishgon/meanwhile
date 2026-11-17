@@ -125,6 +125,39 @@ else {
     window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
       callback(false),
     );
+    const startBackend = () => {
+      if (backend || quitting) return;
+      backend = utilityProcess.fork(join(here, 'backend.js'), [], {
+        env: {
+          ...process.env,
+        },
+        stdio: 'pipe',
+        serviceName: 'Meanwhile agent',
+      });
+      backend.on('message', (message) => {
+        if (message?.type === 'closed') {
+          stopped = true;
+          backend?.kill();
+          app.quit();
+          return;
+        }
+        if (message?.type !== 'draft') state = message;
+        if (window && !window.isDestroyed()) window.webContents.send('chat-state', message);
+      });
+      backend.on('exit', () => {
+        stopped = true;
+        if (quitting) app.quit();
+        else {
+          state = {
+            type: 'error',
+            error: 'The agent process stopped. Reopen Meanwhile to resume the conversation.',
+          };
+          if (window && !window.isDestroyed()) window.webContents.send('chat-state', state);
+        }
+      });
+      backend.stdout?.resume();
+      backend.stderr?.on('data', (data) => process.stderr.write(data));
+    };
     ipcMain.handle('chat', async (event, command: unknown) => {
       if (
         event.sender !== window?.webContents ||
@@ -137,13 +170,16 @@ else {
       if (value.type === 'login-status') {
         const result = await login.status();
         signedIn = result === 'signed-in';
+        if (signedIn) startBackend();
         return result;
       }
       if (value.type === 'login-start') {
         const { loginId, authUrl } = await login.start();
         try {
           const url = new URL(authUrl);
-          if (url.protocol !== 'https:') throw new Error('Invalid Codex sign-in URL.');
+          if (url.protocol !== 'https:' || url.hostname !== 'auth.openai.com' || url.port || url.username || url.password) {
+            throw new Error('Invalid Codex sign-in URL.');
+          }
           await shell.openExternal(url.href);
         } catch (reason) {
           await login.cancel(loginId).catch(() => {});
@@ -154,7 +190,7 @@ else {
       if (value.type === 'login-wait' && typeof value.loginId === 'string') {
         const generation = loginGeneration;
         await login.wait(value.loginId);
-        if (generation === loginGeneration) signedIn = true;
+        if (generation === loginGeneration) { signedIn = true; startBackend(); }
         return;
       }
       if (value.type === 'login-cancel' && typeof value.loginId === 'string') {
@@ -202,36 +238,6 @@ else {
         }
       }
     });
-    backend = utilityProcess.fork(join(here, 'backend.js'), [], {
-      env: {
-        ...process.env,
-      },
-      stdio: 'pipe',
-      serviceName: 'Meanwhile agent',
-    });
-    backend.on('message', (message) => {
-      if (message?.type === 'closed') {
-        stopped = true;
-        backend?.kill();
-        app.quit();
-        return;
-      }
-      if (message?.type !== 'draft') state = message;
-      if (window && !window.isDestroyed()) window.webContents.send('chat-state', message);
-    });
-    backend.on('exit', () => {
-      stopped = true;
-      if (quitting) app.quit();
-      else {
-        state = {
-          type: 'error',
-          error: 'The agent process stopped. Reopen Meanwhile to resume the conversation.',
-        };
-        if (window && !window.isDestroyed()) window.webContents.send('chat-state', state);
-      }
-    });
-    backend.stdout?.resume();
-    backend.stderr?.on('data', (data) => process.stderr.write(data));
     void window.loadFile(join(here, 'index.html'));
   });
 }

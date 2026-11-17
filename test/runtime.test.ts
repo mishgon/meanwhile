@@ -57,3 +57,12 @@ test('desktop SDK respects saved provider, model and reasoning settings', async 
     await settingsManager.flush();
   }
 });
+
+test('coordinator reports that its model needs separate setup', async () => {
+  const { coordinatorSetupError } = await import('../src/runtime.js');
+  const noModel = { model: undefined } as unknown as Parameters<typeof coordinatorSetupError>[0];
+  assert.match(coordinatorSetupError(noModel)!, /separate model provider/);
+  const configured = { model: { provider: 'test' }, modelRuntime: { hasConfiguredAuth: () => true } } as unknown as
+    Parameters<typeof coordinatorSetupError>[0];
+  assert.equal(coordinatorSetupError(configured), undefined);
+});
