@@ -37,6 +37,7 @@ const paths = await packager({
   arch: process.arch,
   overwrite: true,
   prune: true,
+  asar: false,
   icon: 'dist/Meanwhile.icns',
   extendInfo: { CFBundleIconFile: `Meanwhile-${iconHash}.icns` },
   // A local ad-hoc identity has no Team ID for hardened-runtime library validation.
