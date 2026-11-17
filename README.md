@@ -7,15 +7,16 @@ agent SDK. Codex workers run independently of the window.
 
 ## Run
 
-Development requires Node.js 22.19+ and Codex CLI (0.169.0 or later).
+Development requires Node.js 22.19+ on an Apple Silicon or Intel Mac.
 On first launch, connect ChatGPT in the browser when prompted. Sign in to Codex
-when you first delegate work. Meanwhile keeps
-coordinator model settings and credentials in `~/.meanwhile`, separate from its
-Codex worker profile in `~/.meanwhile/codex/` and your personal Codex profile.
-Existing coordinator provider settings and credentials continue to work.
+when you first delegate work. Meanwhile keeps coordinator model settings and
+credentials in `~/.meanwhile`, separate from its Codex worker profile in
+`~/.meanwhile/codex/` and your personal Codex profile. Existing coordinator
+provider settings and credentials continue to work.
 
 ```sh
 npm ci
+npm run prepare:codex
 npm start
 ```
 
@@ -26,9 +27,16 @@ npm run package
 open release/Meanwhile-darwin-arm64/Meanwhile.app
 ```
 
-Use `darwin-x64` instead on an Intel Mac. The application includes its own runtime;
-it does not need Node.js installed. Codex CLI is still required. The local build
-is not notarized for public distribution.
+Use `darwin-x64` instead on an Intel Mac. Packaging downloads and verifies the
+official Codex 0.169.0 package for the build machine's architecture. The app
+includes Codex and its own runtime; Codex does not require Node.js or a separate
+installation. The Codex package is about 164 MB compressed and 419 MB unpacked
+on Apple Silicon. Its Apache 2.0 license and bundled third-party notices are
+included in the application.
+The local build is not notarized for public distribution.
+
+For repeat builds, set `MEANWHILE_CODEX_ARCHIVE` to a previously downloaded
+official package archive. The same pinned SHA-256 is checked before use.
 
 The chat automatically resumes on launch. Its history lives under
 `~/.meanwhile/sessions/`, associated with the fixed `~/.meanwhile/desktop` directory.

@@ -1,11 +1,23 @@
 import { execFile } from 'node:child_process';
-import { mkdir, readFile, realpath } from 'node:fs/promises';
+import { access, mkdir, readFile, realpath } from 'node:fs/promises';
+import { constants } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
 import { promisify } from 'node:util';
 
 export function codexHome(agentDir: string): string {
   return join(agentDir, 'codex');
+}
+
+export async function codexExecutable(root = fileURLToPath(new URL('../dist/codex/', import.meta.url))): Promise<string> {
+  const executable = join(root, 'bin', 'codex');
+  try {
+    await access(executable, constants.X_OK);
+  } catch {
+    throw new Error('The bundled Codex runtime is missing or not executable. Reinstall Meanwhile.');
+  }
+  return executable;
 }
 
 export async function validateCodexConfig(home: string): Promise<void> {
@@ -25,13 +37,14 @@ export async function validateCodexConfig(home: string): Promise<void> {
 
 export async function daemonUrl(agentDir: string, legacy = false): Promise<string> {
   const exec = promisify(execFile);
+  const executable = await codexExecutable();
   const home = codexHome(agentDir);
   const env = legacy ? process.env : { ...process.env, CODEX_HOME: home, CODEX_SQLITE_HOME: home };
   if (!legacy) await mkdir(home, { recursive: true, mode: 0o700 });
   const options = { timeout: 15_000, env };
   if (!legacy) {
     await validateCodexConfig(home);
-    const { stdout } = await exec('codex', ['app-server', '--print-startup-config'], options);
+    const { stdout } = await exec(executable, ['app-server', '--print-startup-config'], options);
     const startup = JSON.parse(stdout) as { configRequirements?: { requirements?: { sqliteHome?: unknown } | null } };
     if (!startup.configRequirements || !Object.hasOwn(startup.configRequirements, 'requirements')) {
       throw new Error('Cannot verify Codex managed requirements for isolation.');
@@ -44,8 +57,8 @@ export async function daemonUrl(agentDir: string, legacy = false): Promise<strin
       throw new Error('Managed sqlite_home prevents an isolated Meanwhile Codex profile.');
     }
   }
-  await exec('codex', ['app-server', 'daemon', 'start'], options);
-  const { stdout } = await exec('codex', ['app-server', 'daemon', 'version'], options);
+  await exec(executable, ['app-server', 'daemon', 'start'], options);
+  const { stdout } = await exec(executable, ['app-server', 'daemon', 'version'], options);
   const info = JSON.parse(stdout) as { status?: string; socketPath?: string };
   if (info.status !== 'running' || typeof info.socketPath !== 'string') {
     throw new Error('Codex daemon is unavailable');
