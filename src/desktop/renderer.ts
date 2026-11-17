@@ -39,7 +39,21 @@ const element = <T extends HTMLElement>(id: string) => document.getElementById(i
 const coordinatorConnect = element('coordinator-connect');
 const coordinatorStart = element<HTMLButtonElement>('coordinator-start');
 const coordinatorCancel = element<HTMLButtonElement>('coordinator-cancel');
-coordinatorStart.addEventListener('click', () => { void window.meanwhile.coordinatorStart(); });
+function startCoordinator() {
+  coordinatorConnect.hidden = false;
+  coordinatorConnecting = true;
+  input.disabled = true;
+  updateSend();
+  void window.meanwhile.coordinatorStart().catch(reason => {
+    coordinatorConnecting = false;
+    input.disabled = !ready;
+    updateSend();
+    element('coordinator-error').textContent = String(reason).includes('Finish or cancel the other sign-in')
+      ? 'Finish or cancel the other sign-in, then try again.' : 'Could not start sign-in. Please try again.';
+    element('coordinator-error').hidden = false;
+  });
+}
+coordinatorStart.addEventListener('click', startCoordinator);
 coordinatorCancel.addEventListener('click', () => { void window.meanwhile.coordinatorCancel(); });
 const input = element<HTMLTextAreaElement>('input');
 const send = element<HTMLButtonElement>('send');
@@ -62,6 +76,7 @@ const modelSelect = element<HTMLSelectElement>('model-select');
 const effortSelect = element<HTMLSelectElement>('effort-select');
 let preferencesSaving = false;
 let ready = false;
+let coordinatorConnecting = false;
 let seen = false;
 let busy = false;
 
@@ -83,8 +98,8 @@ function showError(reason: unknown) {
 function updateSend() {
   const hasText = !!input.value.trim() || attached.length > 0;
   const stopping = ready && busy && !hasText;
-  attach.disabled = !ready || attaching;
-  send.disabled = !ready || preferencesSaving || attaching || (!hasText && !busy);
+  attach.disabled = !ready || coordinatorConnecting || attaching;
+  send.disabled = !ready || coordinatorConnecting || preferencesSaving || attaching || (!hasText && !busy);
   send.hidden = !hasText && !stopping;
   send.dataset.action = stopping ? 'stop' : hasText ? 'send' : 'idle';
   send.setAttribute('aria-label', stopping ? 'Stop reply' : 'Send message');
@@ -134,10 +149,11 @@ function update(state: Update) {
   const follow = searchBar.hidden && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
   const becameReady = !ready && state.ready;
   ready = state.ready;
+  coordinatorConnecting = !!state.coordinatorConnecting;
   if (state.workerRequired) workerLogin.show(); else workerLogin.hide();
   element('worker-error').textContent = state.workerError ?? '';
   element('worker-error').hidden = !state.workerError;
-  coordinatorConnect.hidden = !state.coordinatorRequired;
+  coordinatorConnect.hidden = !state.coordinatorRequired && !state.coordinatorConnecting && !state.coordinatorError;
   coordinatorStart.hidden = !!state.coordinatorConnecting;
   coordinatorCancel.hidden = !state.coordinatorConnecting;
   element('coordinator-status').textContent = state.coordinatorConnecting ? 'Complete sign-in in your browser.' : '';
@@ -146,7 +162,7 @@ function update(state: Update) {
   busy = state.busy;
   preferencesSaving = !!state.preferencesSaving;
   updatePreferences(state);
-  input.disabled = !ready;
+  input.disabled = !ready || coordinatorConnecting;
   state.messages.forEach((message, index) => {
     let row = messages.children[index] as HTMLElement | undefined;
     if (!row) {
@@ -269,7 +285,7 @@ input.addEventListener('keydown', (event) => {
 });
 element('composer').addEventListener('submit', (event) => {
   event.preventDefault();
-  if (!ready || preferencesSaving || attaching) return;
+  if (!ready || coordinatorConnecting || preferencesSaving || attaching) return;
   if (!input.value.trim() && !attached.length) {
     if (busy) void window.meanwhile.stop().catch(showError);
     return;
@@ -378,11 +394,13 @@ function showSettings(open: boolean) {
   if (!open) scroll.scrollTop = chatScrollTop;
   element(open ? 'settings-close' : 'settings-toggle').focus();
 }
+element('coordinator-reconnect').addEventListener('click', () => { showSettings(false); startCoordinator(); });
 element('settings-toggle').addEventListener('click', () => showSettings(true));
 element('settings-close').addEventListener('click', () => showSettings(false));
 function updatePreferences(state: Extract<Update, { type: 'state' }>) {
   const value = state.preferences;
-  settingsFields.disabled = !ready || !value || !!state.preferencesDisabled;
+  settingsFields.disabled = !value || !!state.preferencesDisabled;
+  (element('coordinator-reconnect') as HTMLButtonElement).disabled = !ready || !!state.preferencesDisabled || !!state.coordinatorConnecting;
   element('settings-status').textContent = preferencesSaving ? 'Saving…' :
     state.preferencesDisabled ? 'Available after the current reply finishes.' : '';
   element('settings-error').textContent = state.preferenceError ?? '';

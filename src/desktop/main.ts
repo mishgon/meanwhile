@@ -14,6 +14,7 @@ import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ipcMain } from 'electron';
+import { AuthLease } from './auth-lease.js';
 import { CodexLogin } from '../codex-login.js';
 import { AttachmentStore } from './attachments.js';
 import { trackWindowHeader } from './window-header.js';
@@ -24,6 +25,9 @@ process.env.PATH = [
 const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.meanwhile');
 const login = new CodexLogin(agentDir);
 let loginGeneration = 0;
+const authLease = new AuthLease();
+let workerAttempt: { id: string; lease: number; cancellation?: Promise<void> } | undefined;
+let coordinatorLease: number | undefined;
 const attachments = new AttachmentStore(join(agentDir, 'attachments'));
 app.setPath('userData', join(agentDir, 'electron'));
 process.on('SIGTERM', () => app.quit());
@@ -134,12 +138,20 @@ else {
         serviceName: 'Meanwhile agent',
       });
       backend.on('message', (message) => {
+        if (message?.type === 'coordinator-settled' && typeof message.attempt === 'number') {
+          authLease.release(message.attempt);
+          if (coordinatorLease === message.attempt) coordinatorLease = undefined;
+          return;
+        }
         if (message?.type === 'coordinator-auth-url') {
+          if (message.attempt !== coordinatorLease) return;
           try {
             const url = new URL(message.url);
             if (url.protocol !== 'https:' || url.hostname !== 'auth.openai.com' || url.port || url.username || url.password) throw new Error('Invalid sign-in URL');
-            void shell.openExternal(url.href).catch(() => backend?.postMessage({ type: 'coordinator-open-failed' }));
-          } catch { backend?.postMessage({ type: 'coordinator-open-failed' }); }
+            void shell.openExternal(url.href).catch(() => {
+              if (authLease.owns(message.attempt)) backend?.postMessage({ type: 'coordinator-open-failed', attempt: message.attempt });
+            });
+          } catch { backend?.postMessage({ type: 'coordinator-open-failed', attempt: message.attempt }); }
           return;
         }
         if (message?.type === 'closed') {
@@ -152,6 +164,8 @@ else {
         if (window && !window.isDestroyed()) window.webContents.send('chat-state', message);
       });
       backend.on('exit', () => {
+        if (coordinatorLease !== undefined) authLease.release(coordinatorLease);
+        coordinatorLease = undefined;
         stopped = true;
         if (quitting) app.quit();
         else {
@@ -175,32 +189,65 @@ else {
       if (!command || typeof command !== 'object') return;
       const value = command as { type?: unknown; text?: unknown; url?: unknown; value?: unknown; attachments?: unknown; height?: unknown; loginId?: unknown };
       if (value.type === 'login-start') {
-        const { loginId, authUrl } = await login.start();
+        const lease = authLease.acquire('worker');
         try {
-          const url = new URL(authUrl);
-          if (url.protocol !== 'https:' || url.hostname !== 'auth.openai.com' || url.port || url.username || url.password) {
-            throw new Error('Invalid Codex sign-in URL.');
+          const { loginId, authUrl } = await login.start();
+          workerAttempt = { id: loginId, lease };
+          try {
+            const url = new URL(authUrl);
+            if (url.protocol !== 'https:' || url.hostname !== 'auth.openai.com' || url.port || url.username || url.password) {
+              throw new Error('Invalid Codex sign-in URL.');
+            }
+            await shell.openExternal(url.href);
+          } catch (reason) {
+            await login.cancel(loginId).catch(() => {});
+            throw reason;
           }
-          await shell.openExternal(url.href);
+          return loginId;
         } catch (reason) {
-          await login.cancel(loginId).catch(() => {});
+          if (workerAttempt?.lease === lease) workerAttempt = undefined;
+          authLease.release(lease);
           throw reason;
         }
-        return loginId;
       }
       if (value.type === 'login-wait' && typeof value.loginId === 'string') {
         const generation = loginGeneration;
-        await login.wait(value.loginId);
-        if (generation === loginGeneration) backend?.postMessage({ type: 'worker-signed-in' });
+        const attempt = workerAttempt;
+        try {
+          await login.wait(value.loginId);
+          if (generation === loginGeneration) backend?.postMessage({ type: 'worker-signed-in' });
+        } finally {
+          if (attempt?.id === value.loginId) await attempt.cancellation?.catch(() => {});
+          if (attempt?.id === value.loginId && workerAttempt === attempt) {
+            workerAttempt = undefined;
+            authLease.release(attempt.lease);
+          }
+        }
         return;
       }
       if (value.type === 'login-cancel' && typeof value.loginId === 'string') {
         loginGeneration++;
-        await login.cancel(value.loginId);
+        const attempt = workerAttempt;
+        const cancellation = login.cancel(value.loginId);
+        if (attempt?.id === value.loginId) attempt.cancellation = cancellation;
+        try { await cancellation; }
+        finally {
+          if (attempt?.id === value.loginId && workerAttempt === attempt) {
+            workerAttempt = undefined;
+            authLease.release(attempt.lease);
+          }
+        }
         return;
       }
-      if (value.type === 'coordinator-start' || value.type === 'coordinator-cancel') {
-        if (!quitting && backend && !stopped) backend.postMessage({ type: value.type });
+      if (value.type === 'coordinator-start') {
+        if (quitting || !backend || stopped) throw new Error('Meanwhile is not connected.');
+        const attempt = authLease.acquire('coordinator');
+        coordinatorLease = attempt;
+        backend.postMessage({ type: value.type, attempt });
+        return;
+      }
+      if (value.type === 'coordinator-cancel') {
+        if (!quitting && backend && !stopped && coordinatorLease !== undefined) backend.postMessage({ type: value.type, attempt: coordinatorLease });
         return;
       }
       if (value.type === 'header-height') {
