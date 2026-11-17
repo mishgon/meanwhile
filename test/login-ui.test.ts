@@ -91,3 +91,17 @@ test('opening sign-in can be cancelled before the browser is ready', async () =>
   assert.equal(document.body.dataset.login, 'required');
   dom.window.close();
 });
+
+test('sign-in hides the chat until the account is ready', () => {
+  const dom = new JSDOM(readFileSync('ui/index.html', 'utf8'));
+  const { document } = dom.window;
+  const style = document.createElement('style');
+  style.textContent = readFileSync('ui/style.css', 'utf8');
+  document.head.append(style);
+  document.body.dataset.login = 'required';
+  assert.equal(dom.window.getComputedStyle(document.getElementById('scroll')!).display, 'none');
+  assert.notEqual(dom.window.getComputedStyle(document.getElementById('login')!).display, 'none');
+  document.body.dataset.login = 'ready';
+  assert.equal(dom.window.getComputedStyle(document.getElementById('login')!).display, 'none');
+  dom.window.close();
+});

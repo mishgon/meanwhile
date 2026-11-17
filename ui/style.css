@@ -432,6 +432,9 @@ body:not([data-login="ready"]) #scroll,
 body:not([data-login="ready"]) #settings,
 body:not([data-login="ready"]) #footer,
 body[data-login="ready"] #login {
+  display: none;
+}
+#login {
   grid-row: 3;
   align-self: center;
   justify-self: center;
