@@ -1,7 +1,8 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { changePreference, preferences } from './preferences.js';
-import { chatMessage, chatState, coordinatorSetupError, openChat, type ChatMessage } from '../runtime.js';
+import { CoordinatorLogin } from '../coordinator-login.js';
+import { chatMessage, chatState, coordinatorReady, openChat, type ChatMessage } from '../runtime.js';
 
 const port = process.parentPort;
 if (!port) throw new Error('Desktop backend must run in an Electron utility process');
@@ -15,12 +16,23 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let initializing: Promise<void>;
 let preferenceChange: Promise<void> | undefined;
 let preferenceError: string | undefined;
+let coordinatorLogin: CoordinatorLogin | undefined;
+let coordinatorAttempt: Promise<void> | undefined;
+let coordinatorError: string | undefined;
+let coordinatorCancelled = false;
+let extensionsBound = false;
+
+async function bindExtensions() {
+  if (extensionsBound || !chat) return;
+  await chat.session.bindExtensions({ onError: event => fail(event.error) });
+  extensionsBound = true;
+}
 
 function publish() {
   clearTimeout(timer);
   timer = undefined;
   if (chat && !closing) send({
-    type: 'state', ready, ...chatState(chat.session), draft, error,
+    type: 'state', ready, coordinatorRequired: !ready, coordinatorConnecting: !!coordinatorAttempt, coordinatorError, ...chatState(chat.session), draft, error,
     preferences: preferences(chat.session),
     preferencesDisabled: !chat.session.isIdle || !!preferenceChange,
     preferencesSaving: !!preferenceChange,
@@ -36,18 +48,37 @@ function fail(reason: unknown) {
 port.on('message', ({ data }) => {
   if (data?.type === 'close') {
     closing = true;
+    coordinatorLogin?.cancel();
     clearTimeout(timer);
     void (async () => {
       await initializing;
+      await coordinatorAttempt;
       await preferenceChange;
       if (chat) {
-        await chat.session.extensionRunner.emit({ type: 'session_shutdown', reason: 'quit' });
+        if (extensionsBound) await chat.session.extensionRunner.emit({ type: 'session_shutdown', reason: 'quit' });
         await chat.session.abort();
         chat.session.dispose();
         await chat.settingsManager.flush();
       }
       send({ type: 'closed' });
     })().catch(fail);
+  } else if (data?.type === 'coordinator-start' && chat && !ready && !coordinatorAttempt && !closing) {
+    coordinatorError = undefined;
+    coordinatorCancelled = false;
+    coordinatorAttempt = coordinatorLogin!.start().then(async () => {
+      await chat!.settingsManager.flush();
+      await bindExtensions();
+      ready = coordinatorReady(chat!.session);
+    }).catch(() => {
+      if (!coordinatorCancelled) coordinatorError = 'Could not connect ChatGPT. Check your connection and access, then try again.';
+    }).finally(() => { coordinatorAttempt = undefined; publish(); });
+    publish();
+  } else if (data?.type === 'coordinator-open-failed') {
+    coordinatorCancelled = false;
+    coordinatorLogin?.cancel();
+  } else if (data?.type === 'coordinator-cancel') {
+    coordinatorCancelled = true;
+    coordinatorLogin?.cancel();
   } else if (data?.type === 'preference' && chat && !closing) {
     if (preferenceChange) return;
     preferenceError = undefined;
@@ -63,7 +94,7 @@ port.on('message', ({ data }) => {
     data?.type === 'send' &&
     typeof data.text === 'string' &&
     data.text.trim() &&
-    chat &&
+    ready && chat &&
     !closing
   ) {
     error = undefined;
@@ -83,8 +114,9 @@ port.on('message', ({ data }) => {
 initializing = (async () => {
   try {
     chat = await openChat(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.meanwhile'));
-    const setupError = coordinatorSetupError(chat.session);
-    if (setupError) { send({ type: 'error', error: setupError }); return; }
+    coordinatorLogin = new CoordinatorLogin(chat.session,
+      () => chat!.settingsManager.getOrCreateDeviceId(),
+      url => send({ type: 'coordinator-auth-url', url }));
     chat.session.subscribe((event) => {
       if (event.type === 'message_update') {
         draft = chatMessage(event.message);
@@ -105,8 +137,8 @@ initializing = (async () => {
         queueMicrotask(publish);
       }
     });
-    await chat.session.bindExtensions({ onError: (event) => fail(event.error) });
-    ready = true;
+    ready = coordinatorReady(chat.session);
+    if (ready) await bindExtensions();
     publish();
   } catch (reason) {
     fail(reason);

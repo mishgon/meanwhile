@@ -135,6 +135,14 @@ else {
         serviceName: 'Meanwhile agent',
       });
       backend.on('message', (message) => {
+        if (message?.type === 'coordinator-auth-url') {
+          try {
+            const url = new URL(message.url);
+            if (url.protocol !== 'https:' || url.hostname !== 'auth.openai.com' || url.port || url.username || url.password) throw new Error('Invalid sign-in URL');
+            void shell.openExternal(url.href).catch(() => backend?.postMessage({ type: 'coordinator-open-failed' }));
+          } catch { backend?.postMessage({ type: 'coordinator-open-failed' }); }
+          return;
+        }
         if (message?.type === 'closed') {
           stopped = true;
           backend?.kill();
@@ -196,6 +204,10 @@ else {
       if (value.type === 'login-cancel' && typeof value.loginId === 'string') {
         loginGeneration++;
         await login.cancel(value.loginId);
+        return;
+      }
+      if (value.type === 'coordinator-start' || value.type === 'coordinator-cancel') {
+        if (!quitting && backend && !stopped) backend.postMessage({ type: value.type });
         return;
       }
       if (value.type === 'header-height') {

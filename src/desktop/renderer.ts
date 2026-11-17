@@ -7,6 +7,8 @@ import type { ChatState, ChatMessage } from '../runtime.js';
 declare global {
   interface Window {
     meanwhile: {
+      coordinatorStart(): Promise<void>;
+      coordinatorCancel(): Promise<void>;
       loginStatus(): Promise<'signed-in' | 'signed-out'>;
       loginStart(): Promise<string>;
       loginWait(loginId: string): Promise<void>;
@@ -26,7 +28,7 @@ declare global {
   }
 }
 type Update =
-  | ({ type: 'state'; ready: boolean; preferences?: Preferences; preferencesDisabled?: boolean; preferencesSaving?: boolean; preferenceError?: string } & ChatState)
+  | ({ type: 'state'; ready: boolean; coordinatorRequired?: boolean; coordinatorConnecting?: boolean; coordinatorError?: string; preferences?: Preferences; preferencesDisabled?: boolean; preferencesSaving?: boolean; preferenceError?: string } & ChatState)
   | { type: 'error'; error: string }
   | { type: 'draft'; draft?: ChatMessage };
 setupLogin(document, {
@@ -36,6 +38,11 @@ setupLogin(document, {
   cancel: id => window.meanwhile.loginCancel(id),
 });
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const coordinatorConnect = element('coordinator-connect');
+const coordinatorStart = element<HTMLButtonElement>('coordinator-start');
+const coordinatorCancel = element<HTMLButtonElement>('coordinator-cancel');
+coordinatorStart.addEventListener('click', () => { void window.meanwhile.coordinatorStart(); });
+coordinatorCancel.addEventListener('click', () => { void window.meanwhile.coordinatorCancel(); });
 const input = element<HTMLTextAreaElement>('input');
 const send = element<HTMLButtonElement>('send');
 const attach = element<HTMLButtonElement>('attach');
@@ -129,6 +136,12 @@ function update(state: Update) {
   const follow = searchBar.hidden && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
   const becameReady = !ready && state.ready;
   ready = state.ready;
+  coordinatorConnect.hidden = !state.coordinatorRequired;
+  coordinatorStart.hidden = !!state.coordinatorConnecting;
+  coordinatorCancel.hidden = !state.coordinatorConnecting;
+  element('coordinator-status').textContent = state.coordinatorConnecting ? 'Complete sign-in in your browser.' : '';
+  element('coordinator-error').textContent = state.coordinatorError ?? '';
+  element('coordinator-error').hidden = !state.coordinatorError;
   busy = state.busy;
   preferencesSaving = !!state.preferencesSaving;
   updatePreferences(state);
@@ -158,7 +171,7 @@ function update(state: Update) {
       return row;
     }),
   );
-  status.textContent = !ready ? 'Restoring conversation…' : '';
+  status.textContent = !ready && !state.coordinatorRequired ? 'Restoring conversation…' : '';
   groupMessages();
   error.hidden = !state.error;
   error.textContent = state.error ?? '';

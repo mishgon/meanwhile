@@ -8,19 +8,11 @@ agent SDK. Codex workers run independently of the window.
 ## Run
 
 Development requires Node.js 22.19+ and Codex CLI (0.169.0 or later).
-On first launch, sign in to Codex through the browser when prompted. Meanwhile
-keeps this Codex profile, including its credentials and settings, in
-`~/.meanwhile/codex/`, separately from your personal Codex profile. The
-coordinator uses its own model settings and credentials in `~/.meanwhile`.
-On a clean installation, configure the coordinator separately using Pi (this
-fallback requires Node.js):
-
-```sh
-PI_CODING_AGENT_DIR="$HOME/.meanwhile" npx @earendil-works/pi-coding-agent
-```
-
-Run `/login` in Pi, select a provider, then exit and reopen Meanwhile. Existing
-coordinator credentials continue to work.
+On first launch, sign in to Codex and then connect ChatGPT in the browser when
+prompted. Meanwhile keeps
+coordinator model settings and credentials in `~/.meanwhile`, separate from its
+Codex worker profile in `~/.meanwhile/codex/` and your personal Codex profile.
+Existing coordinator provider settings and credentials continue to work.
 
 ```sh
 npm ci
