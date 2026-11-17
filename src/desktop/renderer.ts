@@ -1,3 +1,4 @@
+import { setupLogin } from './login.js';
 import type { Attachment } from './attachments.js';
 import type { Preferences } from './preferences.js';
 import { findChatMatches, revealChatMatch } from './search.js';
@@ -6,6 +7,10 @@ import type { ChatState, ChatMessage } from '../runtime.js';
 declare global {
   interface Window {
     meanwhile: {
+      loginStatus(): Promise<'signed-in' | 'signed-out'>;
+      loginStart(): Promise<string>;
+      loginWait(loginId: string): Promise<void>;
+      loginCancel(loginId: string): Promise<void>;
       stop(): Promise<void>;
       getTheme(): Promise<string>;
       setTheme(value: string): Promise<void>;
@@ -24,6 +29,12 @@ type Update =
   | ({ type: 'state'; ready: boolean; preferences?: Preferences; preferencesDisabled?: boolean; preferencesSaving?: boolean; preferenceError?: string } & ChatState)
   | { type: 'error'; error: string }
   | { type: 'draft'; draft?: ChatMessage };
+setupLogin(document, {
+  status: () => window.meanwhile.loginStatus(),
+  start: () => window.meanwhile.loginStart(),
+  wait: id => window.meanwhile.loginWait(id),
+  cancel: id => window.meanwhile.loginCancel(id),
+});
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = element<HTMLTextAreaElement>('input');
 const send = element<HTMLButtonElement>('send');

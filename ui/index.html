@@ -13,7 +13,7 @@
     <script src="purify.js" defer></script>
     <script src="renderer.js" type="module"></script>
   </head>
-  <body>
+  <body data-login="checking">
     <header id="chat-header">
       <button id="search-toggle" class="icon-button" type="button" aria-label="Search chat" title="Search chat (⌘F)" aria-expanded="false" aria-controls="search-bar">
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -34,6 +34,16 @@
         </svg>
       </button>
     </header>
+    <section id="login" aria-labelledby="login-title">
+      <div class="login-content">
+        <h1 id="login-title">Connect Codex</h1>
+        <p>Meanwhile uses its own Codex profile to keep its sessions separate.</p>
+        <p id="login-status" role="status">Checking sign-in…</p>
+        <p id="login-error" role="alert" hidden></p>
+        <button id="login-start" type="button" disabled>Sign in with ChatGPT</button>
+        <button id="login-cancel" type="button" hidden>Cancel</button>
+      </div>
+    </section>
     <form id="search-bar" role="search" hidden>
       <input id="search-input" type="search" placeholder="Search chat…" aria-label="Search chat" autocomplete="off" />
       <span id="search-count" role="status"></span>
