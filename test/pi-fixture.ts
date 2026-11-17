@@ -43,6 +43,8 @@ export async function createPi(t: TestContext) {
     cwd, server,
     async open(options: {
       file?: string;
+      legacyServer?: Awaited<ReturnType<typeof createServer>>;
+      isolatedIds?: string[];
       sessionIds?: string[];
       configureCodex?: (codex: Codex) => void;
       reply?: (context: Context, call: number) => AssistantMessage['content'] | Promise<AssistantMessage['content']>;
@@ -50,8 +52,8 @@ export async function createPi(t: TestContext) {
       const loader = new DefaultResourceLoader({
         cwd, agentDir: cwd, settingsManager, noExtensions: true, noSkills: true,
         noPromptTemplates: true, noContextFiles: true, systemPrompt,
-        extensionFactories: [meanwhileExtension(cwd, onEvent => {
-          const codex = new Codex(cwd, onEvent, server.url);
+        extensionFactories: [meanwhileExtension(cwd, (onEvent, legacy) => {
+          const codex = new Codex(cwd, onEvent, legacy && options.legacyServer ? options.legacyServer.url : server.url);
           options.configureCodex?.(codex);
           return codex;
         })],
@@ -61,6 +63,9 @@ export async function createPi(t: TestContext) {
         SessionManager.create(cwd, join(cwd, 'sessions'));
       for (const session_id of options.sessionIds ?? []) {
         manager.appendCustomEntry('codex_session', { session_id });
+      }
+      for (const session_id of options.isolatedIds ?? []) {
+        manager.appendCustomEntry('codex_session', { session_id, storage: 'isolated' });
       }
       const { session } = await createAgentSession({
         cwd, agentDir: cwd, settingsManager, resourceLoader: loader, modelRuntime, model,

@@ -47,10 +47,13 @@ const RESTORE_STATE = Type.Object({
 
 export function meanwhileExtension(
   agentDir: string,
-  createCodex = (onEvent: (event: CodexEvent, eventId?: string) => void) => new Codex(agentDir, onEvent),
+  createCodex = (onEvent: (event: CodexEvent, eventId?: string) => void, legacy = false) =>
+    new Codex(agentDir, onEvent, undefined, legacy),
 ): ExtensionFactory {
   return (pi) => {
     let codex: Codex;
+    let legacyCodex: Codex;
+    const sessionStores = new Map<string, Codex>();
     pi.on('session_start', async (_event, ctx) => {
       let starting = true;
       const startupMessages: Parameters<typeof pi.sendMessage>[0][] = [];
@@ -58,10 +61,12 @@ export function meanwhileExtension(
         if (starting) startupMessages.push(message);
         else pi.sendMessage(message, { triggerTurn: true, deliverAs: 'steer' });
       };
-      codex = createCodex((event, eventId) => {
+      const onEvent = (event: CodexEvent, eventId?: string) => {
         deliver({ customType: event.type, content: JSON.stringify(event), display: false,
           details: eventId ? { codexEventId: eventId } : undefined });
-      });
+      };
+      codex = createCodex(onEvent);
+      legacyCodex = createCodex(onEvent, true);
       const entries = ctx.sessionManager.getBranch();
       const delivered = entries.flatMap(entry => {
         if (entry.type !== 'custom_message') return [];
@@ -83,18 +88,20 @@ export function meanwhileExtension(
           pi.appendEntry('codex_restore', { session_id: sessionId, stage, error: null });
         }
       };
-      const ids = new Set(entries.flatMap(entry => {
+      const ids = new Map(entries.flatMap(entry => {
         if (entry.type !== 'custom' || entry.customType !== 'codex_session') return [];
-        const data = entry.data as { session_id?: unknown } | undefined;
-        return typeof data?.session_id === 'string' ? [data.session_id] : [];
+        const data = entry.data as { session_id?: unknown; storage?: unknown } | undefined;
+        return typeof data?.session_id === 'string' ? [[data.session_id,
+          data.storage === 'isolated' ? codex : legacyCodex] as const] : [];
       }));
-      await Promise.all([...ids].map(async sessionId => {
+      await Promise.all([...ids].map(async ([sessionId, store]) => {
+        sessionStores.set(sessionId, store);
         let stage: 'connect' | 'history' = 'connect';
         try {
-          await codex.resume(sessionId, delivered);
+          await store.resume(sessionId, delivered);
           restored(sessionId, 'connect');
           stage = 'history';
-          await codex.syncHistory(sessionId);
+          await store.syncHistory(sessionId);
           restored(sessionId, 'history');
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
@@ -113,7 +120,7 @@ export function meanwhileExtension(
         });
       }
     });
-    pi.on('session_shutdown', async () => { await codex.close(); });
+    pi.on('session_shutdown', async () => { await Promise.all([codex.close(), legacyCodex.close()]); });
     pi.registerTool({
       name: 'create_codex_session', label: 'Create Codex session',
       description: `Create a separate conversation with a Codex agent.
@@ -129,8 +136,7 @@ Creating a session does not start work.
 
 Pass cwd to work in an existing project directory. Without cwd, a new
 empty workspace is created for this session. Workspaces are retained
-after exit. The agent uses the local
-Codex configuration and permissions. Sessions created by this tool
+after exit. The agent uses the Meanwhile Codex profile configuration and permissions. Sessions created by this tool
 are restored when this Meanwhile conversation is resumed, provided
 Codex has saved their history. An empty session with no messages may
 not survive disconnection; send its task before leaving.`,
@@ -140,7 +146,8 @@ not survive disconnection; send its task before leaving.`,
       async execute(_id, { cwd }) {
         return runTool(async () => {
           const session_id = await codex.create(cwd);
-          pi.appendEntry('codex_session', { session_id });
+          sessionStores.set(session_id, codex);
+          pi.appendEntry('codex_session', { session_id, storage: 'isolated' });
           return { session_id };
         });
       },
@@ -169,7 +176,9 @@ agent needs, since it cannot see your conversation with the user.` }),
       }),
       async execute(_id, { session_id, message }) {
         return runTool(async () => {
-          await codex.send(session_id, message);
+          const store = sessionStores.get(session_id);
+          if (!store) throw new Error('Unknown session in this Meanwhile process');
+          await store.send(session_id, message);
           return { error: null };
         });
       },
@@ -206,7 +215,9 @@ Do not automatically retry a failed response.`,
       }),
       async execute(_id, { session_id, request_id, answers }) {
         return runTool(async () => {
-          await codex.answer(session_id, request_id, answers);
+          const store = sessionStores.get(session_id);
+          if (!store) throw new Error('Unknown session in this Meanwhile process');
+          await store.answer(session_id, request_id, answers);
           return { error: null };
         });
       },
