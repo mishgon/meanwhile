@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { setupLogin } from '../src/desktop/login.js';
 
@@ -23,7 +24,7 @@ test('sign-in gates chat, supports cancellation and retry, then opens chat on su
   const abort = document.getElementById('login-cancel') as HTMLButtonElement;
   start.click();
   await flush();
-  assert.match(document.getElementById('login-error')!.textContent!, /Connection failed/);
+  assert.match(document.getElementById('login-error')!.textContent!, /Sign-in failed/);
   start.click();
   await flush();
   assert.equal(abort.hidden, false);
@@ -38,5 +39,25 @@ test('sign-in gates chat, supports cancellation and retry, then opens chat on su
   complete();
   await flush();
   assert.equal(document.body.dataset.login, 'ready');
+  dom.window.close();
+});
+
+test('initial account check does not expose a sign-in action', async () => {
+  const html = readFileSync('ui/index.html', 'utf8');
+  const dom = new JSDOM(html);
+  const { document } = dom.window;
+  let resolveStatus!: (value: 'signed-in' | 'signed-out') => void;
+  setupLogin(document, {
+    status: () => new Promise(resolve => { resolveStatus = resolve; }),
+    start: async () => 'id', wait: async () => {}, cancel: async () => {},
+  });
+  const start = document.getElementById('login-start') as HTMLButtonElement;
+  assert.equal(document.body.dataset.login, 'checking');
+  assert.equal(start.hidden, true);
+  resolveStatus('signed-out');
+  await Promise.resolve();
+  assert.equal(document.body.dataset.login, 'required');
+  assert.equal(start.hidden, false);
+  assert.equal(start.disabled, false);
   dom.window.close();
 });
