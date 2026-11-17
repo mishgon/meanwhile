@@ -10,6 +10,7 @@ export class WorkerIntent {
   private readonly intents = new Map<string, IntentEntry>();
   private readonly enqueued = new Set<string>();
   private running?: Promise<void>;
+  private stopped = false;
 
   constructor(
     entries: readonly IntentEntry[],
@@ -24,6 +25,8 @@ export class WorkerIntent {
       if (entry.state === 'dispatching') this.save({ ...entry, state: 'uncertain' });
     }
   }
+
+  stop(): void { this.stopped = true; }
 
   get entries(): readonly IntentEntry[] { return [...this.intents.values()]; }
   get waiting(): boolean { return this.entries.some(entry => entry.state === 'waiting'); }
@@ -55,6 +58,7 @@ export class WorkerIntent {
     if (this.running) return this.running;
     this.running = (async () => {
       for (const entry of this.intents.values()) {
+        if (this.stopped) return;
         if (entry.state !== 'waiting') continue;
         if (entry.kind === 'send') {
           const next = { ...entry, state: 'reconsider' } as const;
@@ -67,11 +71,13 @@ export class WorkerIntent {
         try {
           sessionId = await this.create(entry.cwd);
         } catch {
+          if (this.stopped) return;
           const next = { ...entry, state: 'uncertain' } as const;
           this.save(next);
           this.enqueue(next);
           continue;
         }
+        if (this.stopped) return;
         const next = { ...entry, state: 'accepted', sessionId } as const;
         this.save(next);
         this.enqueue(next);

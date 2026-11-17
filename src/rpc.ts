@@ -66,15 +66,21 @@ export class Rpc {
     url: string,
     onMessage: (message: ServerMessage) => boolean,
     onDisconnect: (error: Error) => void,
+    signal?: AbortSignal,
   ): Promise<Rpc> {
+    signal?.throwIfAborted();
     const socket = new WebSocket(url, { handshakeTimeout: 10_000 });
+    const abort = () => socket.terminate();
+    signal?.addEventListener('abort', abort, { once: true });
     try {
       await new Promise<void>((resolve, reject) => {
         socket.once('open', resolve);
         socket.once('error', reject);
+        socket.once('close', () => reject(new Error('Codex connection closed')));
       });
     } catch (error) {
       socket.terminate();
+      signal?.removeEventListener('abort', abort);
       throw error;
     }
     const rpc = new Rpc(socket, onMessage, onDisconnect);
@@ -85,6 +91,8 @@ export class Rpc {
     } catch (error) {
       rpc.close();
       throw error;
+    } finally {
+      signal?.removeEventListener('abort', abort);
     }
   }
 

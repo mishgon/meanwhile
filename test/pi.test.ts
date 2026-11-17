@@ -7,6 +7,10 @@ import { createServer } from './server.js';
 
 const answer = (id: string, text: string) => ({ type: 'agentMessage', id, text, phase: 'final_answer' });
 
+async function waitFor(condition: () => boolean) {
+  while (!condition()) await new Promise(resolve => setImmediate(resolve));
+}
+
 test('the coordinator exposes only its tools and does not load project context', async t => {
   const fixture = await createPi(t);
   const { session, loader } = await fixture.open();
@@ -34,8 +38,9 @@ test('creating a worker persists its ID in the conversation', { timeout: 5000 },
 test('restoring routes old and isolated workers to their own servers', async t => {
   const fixture = await createPi(t);
   const legacy = await createServer(t);
-  const { session } = await fixture.open({ sessionIds: ['old'], isolatedIds: ['new'], legacyServer: legacy });
+  const { session, restored } = await fixture.open({ sessionIds: ['old'], isolatedIds: ['new'], legacyServer: legacy });
   await session.bindExtensions({});
+  await restored;
   assert.ok(legacy.requests.some(r => r.method === 'thread/resume' && r.params?.threadId === 'old'));
   assert.ok(fixture.server.requests.some(r => r.method === 'thread/resume' && r.params?.threadId === 'new'));
   assert.ok(!legacy.requests.some(r => r.params?.threadId === 'new'));
@@ -48,11 +53,12 @@ test('worker messages wake pi and user steering is accepted during its reply', {
   let release!: () => void;
   const streaming = new Promise<void>(resolve => { entered = resolve; });
   const held = new Promise<void>(resolve => { release = resolve; });
-  const { session, contexts } = await fixture.open({ sessionIds: ['s1'], reply: async (_context, call) => {
+  const { session, contexts, restored } = await fixture.open({ sessionIds: ['s1'], reply: async (_context, call) => {
     if (call === 2) { entered(); await held; }
     return [{ type: 'text', text: 'Update' }];
   } });
   await session.bindExtensions({});
+  await restored;
   assert.equal(contexts.length, 0);
   await session.prompt('An unrelated question');
   fixture.server.notify('item/completed', { threadId: 's1', item: answer('m1', 'First report') });
@@ -80,11 +86,12 @@ test('worker messages wake pi and user steering is accepted during its reply', {
 
 test('Codex questions can be answered through the coordinator tool', { timeout: 5000 }, async t => {
   const fixture = await createPi(t);
-  const { session } = await fixture.open({ sessionIds: ['s1'], reply: (_context, call) => call === 1
+  const { session, restored } = await fixture.open({ sessionIds: ['s1'], reply: (_context, call) => call === 1
     ? [{ type: 'toolCall', id: 'a1', name: 'answer_codex_questions', arguments: {
       session_id: 's1', request_id: 'q1', answers: { scope: { answers: ['Meanwhile'] } },
     } }] : [{ type: 'text', text: 'Answered' }] });
   await session.bindExtensions({});
+  await restored;
   const done = settled(session);
   fixture.server.notify('item/tool/requestUserInput', { threadId: 's1', isBlocking: true, questions: [{
     id: 'scope', header: 'Scope', question: 'Which project?', isOther: true, isSecret: false, options: null,
@@ -98,34 +105,37 @@ test('Codex questions can be answered through the coordinator tool', { timeout: 
   assert.deepEqual(result.content, [{ type: 'text', text: '{"error":null}' }]);
 });
 
-test('startup collects all worker reports before calling the model and reopening is quiet', { timeout: 5000 }, async t => {
+test('startup delivers worker reports and reopening is quiet', { timeout: 5000 }, async t => {
   const fixture = await createPi(t);
   fixture.server.responses.set('thread/turns/list', params => ({ data: [{
     id: 't1', status: 'completed', items: [answer(`${params?.threadId}-m1`, `Report ${params?.threadId}`)],
   }], nextCursor: null }));
   const first = await fixture.open({ sessionIds: ['s1', 's2'] });
-  const done = settled(first.session);
   await first.session.bindExtensions({});
-  await done;
-  assert.equal(first.contexts.length, 1);
-  assert.match(first.contexts[0], /Report s1/);
-  assert.match(first.contexts[0], /Report s2/);
+  await first.restored;
+  await waitFor(() => first.session.sessionManager.getBranch().filter(entry => entry.type === 'custom_message').length === 2);
+  await first.session.waitForIdle();
+  assert.match(first.contexts.join('\n'), /Report s1/);
+  assert.match(first.contexts.join('\n'), /Report s2/);
   const file = first.session.sessionManager.getSessionFile()!;
   await close(first.session);
-  const second = await fixture.open({ file });
+  const second = await fixture.open({ file, restoreCount: 2 });
   await second.session.bindExtensions({});
+  await second.restored;
   await new Promise(resolve => setImmediate(resolve));
+  await second.session.waitForIdle();
   assert.equal(second.contexts.length, 0);
   assert.equal(second.session.messages.filter(m => m.role === 'custom').length, 2);
   await close(second.session);
   fixture.server.responses.set('thread/turns/list', () => ({ data: [{
     id: 't2', status: 'completed', items: [answer('new', 'Missed report')],
   }], nextCursor: null }));
-  const third = await fixture.open({ file });
-  const caughtUp = settled(third.session);
+  const third = await fixture.open({ file, restoreCount: 2 });
   await third.session.bindExtensions({});
-  await caughtUp;
-  assert.equal(third.contexts.length, 1);
+  await third.restored;
+  await waitFor(() => third.session.sessionManager.getBranch().filter(entry => entry.type === 'custom_message').length === 4);
+  await third.session.waitForIdle();
+  assert.match(third.contexts.join('\n'), /Missed report/);
   assert.equal(third.session.messages.filter(m => m.role === 'custom').length, 4);
   const disk = SessionManager.open(file);
   assert.ok(disk.getBranch().some(entry => entry.type === 'custom_message' &&
@@ -141,13 +151,14 @@ test('a failed worker restore does not hide reports from other workers', { timeo
   fixture.server.responses.set('thread/turns/list', () => ({ data: [{
     id: 't1', status: 'completed', items: [answer('m1', 'Good report')],
   }], nextCursor: null }));
-  const { session, contexts } = await fixture.open({ sessionIds: ['bad', 'good'] });
+  const { session, contexts, restored } = await fixture.open({ sessionIds: ['bad', 'good'] });
   const done = settled(session);
   await session.bindExtensions({});
+  await restored;
   await done;
-  assert.equal(contexts.length, 1);
-  assert.match(contexts[0], /Good report/);
-  assert.match(contexts[0], /Could not restore Codex session/);
+  await session.waitForIdle();
+  assert.match(contexts.join('\n'), /Good report/);
+  assert.match(contexts.join('\n'), /Could not restore Codex session/);
 });
 
 test('resume reports changed failures per stage and resets failures after recovery', { timeout: 5000 }, async t => {
@@ -161,7 +172,7 @@ test('resume reports changed failures per stage and resets failures after recove
     ['connect', 'changed failure', 1], ['history', 'changed failure', 0],
     ['history', null, 0], ['history', 'changed failure', 1],
   ] as const) {
-    const { session, contexts } = await fixture.open({ file, sessionIds: file ? [] : ['s1'],
+    const { session, contexts, restored } = await fixture.open({ file, restoreCount: 1, sessionIds: file ? [] : ['s1'],
       configureCodex: codex => {
         if (!failure) return;
         const fail = async () => { throw new Error(failure); };
@@ -171,6 +182,7 @@ test('resume reports changed failures per stage and resets failures after recove
     });
     const done = expectedCalls ? settled(session) : undefined;
     await session.bindExtensions({});
+    await restored;
     await done;
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(contexts.length, expectedCalls);
@@ -205,7 +217,7 @@ test('two deferred worker requests survive sign-in and are created once', { time
   const done = settled(session);
   await access.signedIn();
   await done;
-  assert.deepEqual(fixture.server.requests.filter(r => r.method === 'thread/start').map(r => r.params?.cwd), [fixture.cwd, secondDir]);
+  assert.deepEqual(fixture.server.requests.filter(r => r.method === 'thread/start').map(r => r.params?.cwd).sort(), [fixture.cwd, secondDir].sort());
   const continuations = JSON.stringify(session.sessionManager.getBranch());
   assert.match(continuations, /first/);
   assert.match(continuations, /second/);
@@ -267,4 +279,124 @@ test('a stalled worker account check does not block restored chat', { timeout: 5
   await resumed.session.prompt('Discuss something else');
   assert.equal(resumed.contexts.length, 1);
   assert.equal(fixture.server.requests.filter(r => r.method === 'thread/start').length, 0);
+});
+
+test('a stalled worker restore does not block the coordinator conversation', { timeout: 5000 }, async t => {
+  const fixture = await createPi(t);
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let entered!: () => void;
+  const restoring = new Promise<void>(resolve => { entered = resolve; });
+  const { session, contexts } = await fixture.open({ sessionIds: ['s1'], configureCodex: codex => {
+    codex.resume = async () => { entered(); await held; };
+    codex.syncHistory = async () => {};
+  } });
+  t.after(() => release());
+  await session.bindExtensions({});
+  await restoring;
+  await session.prompt('Talk while the worker reconnects');
+  assert.match(contexts[0], /Talk while the worker reconnects/);
+  release();
+});
+
+test('a request for a reconnecting worker gets a later readiness event', { timeout: 5000 }, async t => {
+  const fixture = await createPi(t);
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const { session, contexts, restored } = await fixture.open({ sessionIds: ['s1'],
+    configureCodex: codex => {
+      const resume = codex.resume.bind(codex);
+      codex.resume = async (...args) => { await held; await resume(...args); };
+    },
+    reply: (_context, call) => call === 1 ? [{ type: 'toolCall', id: 'send-pending',
+      name: 'send_to_codex_session', arguments: { session_id: 's1', message: 'Do this' } }] :
+      [{ type: 'text', text: 'Waiting' }],
+  });
+  t.after(() => release());
+  await session.bindExtensions({});
+  await session.prompt('Ask the worker');
+  const result = session.messages.find(message => message.role === 'toolResult' && message.toolCallId === 'send-pending');
+  assert.ok(result && JSON.stringify(result).includes('reconnecting'));
+  assert.equal(fixture.server.requests.filter(request => request.method === 'turn/start').length, 0);
+  const notified = settled(session);
+  release();
+  await restored;
+  await notified;
+  assert.match(contexts.at(-1)!, /Worker session s1 is restored/);
+  assert.equal(fixture.server.requests.filter(request => request.method === 'turn/start').length, 0);
+});
+
+test('late restoration after shutdown does not deliver an event', { timeout: 5000 }, async t => {
+  const fixture = await createPi(t);
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const { session, contexts } = await fixture.open({ sessionIds: ['s1'], configureCodex: codex => {
+    codex.resume = async () => { await held; throw new Error('late failure'); };
+  } });
+  await session.bindExtensions({});
+  await close(session);
+  release();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(contexts.length, 0);
+  assert.ok(!JSON.stringify(session.messages).includes('late failure'));
+});
+
+test('a history sync failure leaves the reattached worker available', { timeout: 5000 }, async t => {
+  const fixture = await createPi(t);
+  const { session, restored } = await fixture.open({ sessionIds: ['s1'],
+    configureCodex: codex => { codex.syncHistory = async () => { throw new Error('history unavailable'); }; },
+    reply: context => JSON.stringify(context.messages).includes('Send a task') &&
+      !JSON.stringify(context.messages).includes('send-after-history') ?
+      [{ type: 'toolCall', id: 'send-after-history', name: 'send_to_codex_session',
+        arguments: { session_id: 's1', message: 'Continue' } }] : [{ type: 'text', text: 'OK' }],
+  });
+  const reported = settled(session);
+  await session.bindExtensions({});
+  await restored;
+  await reported;
+  await session.waitForIdle();
+  await session.prompt('Send a task');
+  assert.equal(fixture.server.requests.filter(request => request.method === 'turn/start').length, 1);
+});
+
+test('reconnecting request is reported after restart if its ready event was not persisted', { timeout: 5000 }, async t => {
+  const fixture = await createPi(t);
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const first = await fixture.open({ sessionIds: ['s1'], configureCodex: codex => {
+    codex.resume = async () => { await held; };
+  }, reply: (_context, call) => call === 1 ? [{ type: 'toolCall', id: 'pending-before-restart',
+    name: 'send_to_codex_session', arguments: { session_id: 's1', message: 'Do this' } }] :
+    [{ type: 'text', text: 'Waiting' }] });
+  await first.session.bindExtensions({});
+  await first.session.prompt('Ask worker');
+  const file = first.session.sessionManager.getSessionFile()!;
+  await close(first.session);
+  release();
+  const second = await fixture.open({ file, restoreCount: 1 });
+  const notified = settled(second.session);
+  await second.session.bindExtensions({});
+  await notified;
+  assert.match(second.contexts.at(-1)!, /Worker session s1 is restored/);
+  assert.ok(second.session.sessionManager.getBranch().some(entry => entry.type === 'custom_message' &&
+    JSON.stringify(entry.details).includes('workerRestoreId')));
+});
+
+test('one stalled worker does not delay another worker report', { timeout: 5000 }, async t => {
+  const fixture = await createPi(t);
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  fixture.server.responses.set('thread/turns/list', params => ({ data: [{ id: 'turn', status: 'completed',
+    items: [answer('message', `Report ${params?.threadId}`)] }], nextCursor: null }));
+  const { session, contexts } = await fixture.open({ sessionIds: ['slow', 'fast'], configureCodex: codex => {
+    const resume = codex.resume.bind(codex);
+    codex.resume = async (id, ...args) => { if (id === 'slow') await held; await resume(id, ...args); };
+  } });
+  t.after(() => release());
+  const reported = settled(session);
+  await session.bindExtensions({});
+  await reported;
+  assert.match(contexts.at(-1)!, /Report fast/);
+  assert.ok(!fixture.server.requests.some(request => request.method === 'thread/resume' && request.params?.threadId === 'slow'));
+  release();
 });
