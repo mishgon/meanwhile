@@ -137,3 +137,21 @@ With the user's authorization, exterior generation artifacts were removed by
 clipping alpha to the observed rounded tile boundary, without repainting the
 interior. The result was inspected at 256, 128, and 64 pixels on white and dark
 backgrounds. The packaging source remains `macos-icon.png`.
+
+## Brighter matte white tile
+
+The white application icon now has a luminous neutral-white matte face and a
+quieter single bevel, following the white ChatGPT tile in the user's Dock
+reference. The approved built-in imagegen edit requested only the tile material
+and lighting, preserving the narrow graphite MW silhouette, scale, placement,
+channels, pointed tips, shallow relief and restrained highlights.
+
+Prompt: brighten the gray-looking rounded-square base to clean matte porcelain
+white with very subtle soft illumination and a fine single bevel. Keep the
+existing tile dimensions and corners, and the exact emblem geometry and finish.
+Avoid a large gradient, chrome, heavy shadows, thick lower lip and double border.
+
+With the user's authorization, a supersampled rounded boundary clipped only the
+alpha channel to remove exterior generation artifacts. RGB values and the
+central tile/emblem pixels are unchanged by cleanup. The result was inspected
+at 64, 128 and 256 pixels on white, dark and Dock-gray backgrounds.
