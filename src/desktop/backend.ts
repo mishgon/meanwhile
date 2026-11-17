@@ -1,6 +1,8 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { changePreference, preferences } from './preferences.js';
+import { CodexLogin } from '../codex-login.js';
+import { WorkerAccess } from '../worker-access.js';
 import { CoordinatorLogin } from '../coordinator-login.js';
 import { chatMessage, chatState, coordinatorReady, openChat, type ChatMessage } from '../runtime.js';
 
@@ -21,6 +23,27 @@ let coordinatorAttempt: Promise<void> | undefined;
 let coordinatorError: string | undefined;
 let coordinatorCancelled = false;
 let extensionsBound = false;
+let workerRequired = false;
+let workerError: string | undefined;
+let workerGeneration = 0;
+const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.meanwhile');
+const workerLogin = new CodexLogin(agentDir);
+const workerAccess = new WorkerAccess(() => workerLogin.status(), () => {
+  workerError = undefined;
+  workerRequired = true;
+  const generation = ++workerGeneration;
+  publish();
+  void workerLogin.status().then(async status => {
+    if (status !== 'signed-in' || generation !== workerGeneration || closing) return;
+    await workerAccess.signedIn();
+    if (generation === workerGeneration) { workerRequired = false; publish(); }
+  }).catch(() => {});
+}, reason => {
+  const message = reason instanceof Error ? reason.message : '';
+  workerError = message === 'The bundled Codex runtime is missing or not executable. Reinstall Meanwhile.'
+    ? message : 'Could not connect to Codex. Check your connection and try again.';
+  publish();
+});
 
 async function bindExtensions() {
   if (extensionsBound || !chat) return;
@@ -32,7 +55,7 @@ function publish() {
   clearTimeout(timer);
   timer = undefined;
   if (chat && !closing) send({
-    type: 'state', ready, coordinatorRequired: !ready, coordinatorConnecting: !!coordinatorAttempt, coordinatorError, ...chatState(chat.session), draft, error,
+    type: 'state', ready, workerRequired, workerError, coordinatorRequired: !ready, coordinatorConnecting: !!coordinatorAttempt, coordinatorError, ...chatState(chat.session), draft, error,
     preferences: preferences(chat.session),
     preferencesDisabled: !chat.session.isIdle || !!preferenceChange,
     preferencesSaving: !!preferenceChange,
@@ -54,6 +77,7 @@ port.on('message', ({ data }) => {
       await initializing;
       await coordinatorAttempt;
       await preferenceChange;
+      await workerLogin.close();
       if (chat) {
         if (extensionsBound) await chat.session.extensionRunner.emit({ type: 'session_shutdown', reason: 'quit' });
         await chat.session.abort();
@@ -69,8 +93,10 @@ port.on('message', ({ data }) => {
       await chat!.settingsManager.flush();
       await bindExtensions();
       ready = coordinatorReady(chat!.session);
-    }).catch(() => {
-      if (!coordinatorCancelled) coordinatorError = 'Could not connect ChatGPT. Check your connection and access, then try again.';
+    }).catch(reason => {
+      if (!coordinatorCancelled) coordinatorError = reason instanceof Error && reason.message.startsWith('Port 1455 is in use')
+        ? 'Finish or cancel the other sign-in, then try again.'
+        : 'Could not connect ChatGPT. Check your connection and access, then try again.';
     }).finally(() => { coordinatorAttempt = undefined; publish(); });
     publish();
   } else if (data?.type === 'coordinator-open-failed') {
@@ -79,6 +105,11 @@ port.on('message', ({ data }) => {
   } else if (data?.type === 'coordinator-cancel') {
     coordinatorCancelled = true;
     coordinatorLogin?.cancel();
+  } else if (data?.type === 'worker-signed-in' && !closing) {
+    const generation = ++workerGeneration;
+    void workerAccess.signedIn().then(() => {
+      if (generation === workerGeneration) { workerRequired = false; workerError = undefined; publish(); }
+    }).catch(fail);
   } else if (data?.type === 'preference' && chat && !closing) {
     if (preferenceChange) return;
     preferenceError = undefined;
@@ -113,7 +144,7 @@ port.on('message', ({ data }) => {
 
 initializing = (async () => {
   try {
-    chat = await openChat(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.meanwhile'));
+    chat = await openChat(agentDir, workerAccess);
     coordinatorLogin = new CoordinatorLogin(chat.session,
       () => chat!.settingsManager.getOrCreateDeviceId(),
       url => send({ type: 'coordinator-auth-url', url }));

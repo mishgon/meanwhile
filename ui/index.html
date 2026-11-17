@@ -13,7 +13,7 @@
     <script src="purify.js" defer></script>
     <script src="renderer.js" type="module"></script>
   </head>
-  <body data-login="checking">
+  <body>
     <header id="chat-header">
       <button id="search-toggle" class="icon-button" type="button" aria-label="Search chat" title="Search chat (⌘F)" aria-expanded="false" aria-controls="search-bar">
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -34,14 +34,6 @@
         </svg>
       </button>
     </header>
-    <section id="login" aria-label="Sign in">
-      <div class="login-action">
-        <button id="login-start" type="button" hidden>Sign in with ChatGPT</button>
-        <button id="login-cancel" type="button" hidden>Cancel</button>
-        <p id="login-status" role="status">Checking sign-in…</p>
-        <p id="login-error" role="alert" hidden></p>
-      </div>
-    </section>
     <form id="search-bar" role="search" hidden>
       <input id="search-input" type="search" placeholder="Search chat…" aria-label="Search chat" autocomplete="off" />
       <span id="search-count" role="status"></span>
@@ -58,6 +50,14 @@
         <p id="coordinator-status" role="status"></p>
         <p id="coordinator-error" role="alert" hidden></p>
       </section>
+      <section id="login" class="coordinator-connect" aria-label="Connect Codex" hidden>
+        <p>Meanwhile хранит свои сессии Codex отдельно от ваших.</p>
+        <button id="login-start" type="button">Sign in to Codex</button>
+        <button id="login-cancel" type="button" hidden>Cancel</button>
+        <p id="login-status" role="status"></p>
+        <p id="login-error" role="alert" hidden></p>
+      </section>
+      <p id="worker-error" role="alert" hidden></p>
       <div id="draft" class="message assistant" aria-live="off"></div>
       <div id="thinking" class="message" role="status" hidden>Thinking…</div>
       <div id="pending"></div>

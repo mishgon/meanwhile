@@ -6,6 +6,7 @@ import type { TestContext } from 'node:test';
 import { createAssistantMessageEventStream, type AssistantMessage, type Context } from '@earendil-works/pi-ai';
 import { createAgentSession, DefaultResourceLoader, initTheme, ModelRuntime, SessionManager, SettingsManager, type AgentSession } from '@earendil-works/pi-coding-agent';
 import { Codex } from '../src/codex.js';
+import type { WorkerAccess } from '../src/worker-access.js';
 import { meanwhileExtension, systemPrompt } from '../src/extension.js';
 import { createServer } from './server.js';
 
@@ -42,6 +43,7 @@ export async function createPi(t: TestContext) {
   return {
     cwd, server,
     async open(options: {
+      workerAccess?: WorkerAccess;
       file?: string;
       legacyServer?: Awaited<ReturnType<typeof createServer>>;
       isolatedIds?: string[];
@@ -56,7 +58,7 @@ export async function createPi(t: TestContext) {
           const codex = new Codex(cwd, onEvent, legacy && options.legacyServer ? options.legacyServer.url : server.url);
           options.configureCodex?.(codex);
           return codex;
-        })],
+        }, options.workerAccess)],
       });
       await loader.reload();
       const manager = options.file ? SessionManager.open(options.file) :
