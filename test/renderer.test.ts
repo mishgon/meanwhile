@@ -173,6 +173,37 @@ test('thinking follows the reply lifecycle and sending stays available during ge
   assert.ok(!draft.classList.contains('group-start'));
   assert.ok(draft.classList.contains('group-end'));
 
+  // Streamed text changes do not need to regroup the whole conversation.
+  const queryRows = scroll.querySelectorAll.bind(scroll);
+  let groupScans = 0;
+  scroll.querySelectorAll = ((selectors: string) => {
+    if (selectors === '.message') groupScans++;
+    return queryRows(selectors);
+  }) as typeof scroll.querySelectorAll;
+  receive({ type: 'draft', draft: { role: 'assistant', text: 'More text' } });
+  receive({ type: 'draft', draft: { role: 'assistant', text: 'More text still' } });
+  assert.equal(groupScans, 0);
+  receive({ type: 'draft' });
+  assert.equal(groupScans, 1);
+  assert.ok(rows[2].classList.contains('group-end'));
+  assert.equal(thinking.hidden, false);
+  receive({ type: 'draft', draft: { role: 'assistant', text: '<br>' } });
+  assert.equal(groupScans, 2, 'Thinking visibility changes even when rendered text is empty');
+  assert.equal(thinking.hidden, true);
+  receive({ type: 'draft', draft: { role: 'assistant', text: 'Reply' } });
+  assert.equal(groupScans, 3);
+  receive({ type: 'draft', draft: { role: 'assistant', text: '<span class="message user">Nested</span>' } });
+  assert.equal(groupScans, 4, 'Nested message elements participate in grouping');
+  assert.ok(draft.querySelector('.message')!.classList.contains('group-start'));
+  receive({ type: 'draft', draft: { role: 'assistant', text: 'Reply again' } });
+  assert.equal(groupScans, 5, 'Removing a nested message also regroups');
+  receive({ type: 'state', ready: true, busy: true, pending: ['Queued'], messages: [
+    { role: 'assistant', text: 'Answer' },
+  ] });
+  assert.equal(groupScans, 6, 'Full state changes always regroup pending messages');
+  assert.ok(pending.firstElementChild!.classList.contains('group-end'));
+  scroll.querySelectorAll = queryRows as typeof scroll.querySelectorAll;
+
   window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'f', metaKey: true }));
   const searchBar = window.document.getElementById('search-bar')!;
   const searchInput = window.document.getElementById('search-input') as HTMLInputElement;
