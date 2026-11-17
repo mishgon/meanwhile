@@ -155,3 +155,24 @@ With the user's authorization, a supersampled rounded boundary clipped only the
 alpha channel to remove exterior generation artifacts. RGB values and the
 central tile/emblem pixels are unchanged by cleanup. The result was inspected
 at 64, 128 and 256 pixels on white, dark and Dock-gray backgrounds.
+
+## Sculpted white tile lighting
+
+The previous white tile still appeared flat gray in the Dock. The selected
+candidate A gives the white substrate visible dimensionality at 64 pixels:
+luminous white ceramic, soft upper-left illumination, a rounded outer edge,
+and shallow pale-gray lower/right depth. The existing narrow graphite MW mark,
+its placement and shallow relief were requested unchanged.
+
+Edited with the built-in imagegen tool from the preceding application icon,
+using the ChatGPT white tile in the user's Dock screenshot as a material
+reference. Prompt: change only the tile to polished luminous white ceramic with
+a subtly convex face, precise luminous top edge, smoothly rolled outer edge and
+a slim pale cool-gray lower/right sidewall. Keep the face predominantly white
+and preserve the exact emblem geometry, scale, placement and graphite finish.
+Avoid gray overall shading, chrome, heavy black shadows, a thick lower lip,
+double borders and inset frames.
+
+The user-authorized cleanup changed only exterior alpha, preserving all RGB
+values. Candidate A was selected after comparison with the installed icon and
+ChatGPT reference at equal 64- and 128-pixel tile sizes, plus a Dock composite.
